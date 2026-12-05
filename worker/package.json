@@ -8,10 +8,14 @@
     "record": "tsx src/recorder.ts",
     "watch": "tsx src/watcher.ts",
     "probe": "tsx src/probe-traders.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "bot": "tsx src/bot/index.ts",
+    "bot:selftest": "tsx src/bot/selftest.ts"
   },
   "dependencies": {
     "@ellipsis-labs/rise": "^0.13.0",
+    "dotenv": "^16.6.1",
+    "grammy": "^1.48.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
