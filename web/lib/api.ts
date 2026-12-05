@@ -35,16 +35,35 @@ export async function fetchPositions(
   }
 
   if (!res.ok) {
-    let message = `Request failed (${res.status}).`;
+    let serverMessage: string | undefined;
     try {
       const body = (await res.json()) as { message?: string };
-      if (body?.message) message = body.message;
+      serverMessage = body?.message;
     } catch {
       /* non-JSON error body */
     }
-    throw new ApiError(message, res.status);
+    throw new ApiError(errorMessage(res.status, serverMessage), res.status);
   }
   return (await res.json()) as AspisPositionsResponse;
+}
+
+/** Plain-language message for each status the positions API returns. */
+function errorMessage(status: number, serverMessage?: string): string {
+  switch (status) {
+    case 400:
+      return "That isn't a valid Solana wallet address. Check it and try again.";
+    case 502:
+      return "Phoenix didn't answer for this wallet. This is usually brief — try again in a moment.";
+    case 503:
+      return "Phoenix is rate-limiting requests right now. Wait a few seconds and retry.";
+    default:
+      return serverMessage ?? `Something went wrong (HTTP ${status}). Try again in a moment.`;
+  }
+}
+
+/** Errors where retrying the same request can't help. */
+export function isPermanentError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 400;
 }
 
 const LIGHT_RANK: Record<Light, number> = { red: 0, amber: 1, green: 2 };

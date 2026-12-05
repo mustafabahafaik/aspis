@@ -15,12 +15,24 @@ import {
 } from "@/lib/engine";
 import { getCandles1m, getMarketStats, getOrderbook, RateLimitedError, resolveTraderState } from "@/lib/phoenix";
 
-const MAX_DETAILED = 6; // book-walk only the largest positions (Phoenix rate-limits bursts)
+import { MAX_DETAILED } from "@/lib/limits"; // book-walk only the largest positions (Phoenix rate-limits bursts)
 
 const num = (v: unknown): number | null => {
   const n = Number(typeof v === "object" && v !== null ? (v as { ui?: unknown }).ui : v);
   return Number.isFinite(n) ? n : null;
 };
+
+/**
+ * Base units from Phoenix lots. The lot size isn't in the state payload, so
+ * infer it as the power of ten closest to (notional / mark) / lots
+ * (SOL: 0.01, BTC: 0.0001), then multiply exactly.
+ */
+function baseSize(lots: number, notional: number, mark: number | null): number {
+  const abs = Math.abs(lots);
+  if (!mark || !notional || !abs) return mark ? Number((notional / mark).toPrecision(6)) : 0;
+  const lotSize = 10 ** Math.round(Math.log10(notional / mark / abs));
+  return Number((abs * lotSize).toPrecision(12));
+}
 
 export async function buildPositions(wallet: string): Promise<AspisPositionsResponse> {
   const warnings: string[] = [];
@@ -43,6 +55,17 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
       const liqRaw = num(pm?.liquidationPrice);
       const liq = liqRaw !== null && liqRaw > 0 ? liqRaw : null; // Phoenix returns -1 for "no liquidation price"
       const notional = value !== null ? Math.abs(value) : 0;
+      const size = baseSize(lots, notional, mark);
+      // margin.unrealizedPnl is per subaccount (all cross positions share it), so
+      // compute per position: signed position value + virtual quote position.
+      const vq = Number(p.virtualQuotePositionLots);
+      const entry = Number(p.entryPriceUsd);
+      const upnl =
+        value !== null && Number.isFinite(vq)
+          ? value + vq / 1e6
+          : mark && Number.isFinite(entry)
+            ? (mark - entry) * size * (side === "long" ? 1 : -1)
+            : null;
       const distance =
         liq !== null && mark ? ((side === "long" ? mark - liq : liq - mark) / mark) * 100 : null;
       const hourly = stat?.current_funding_rate ?? null;
@@ -52,13 +75,13 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
         subaccount: sub.subaccountIndex,
         isolated: sub.subaccountIndex !== 0,
         side,
-        sizeBase: mark ? Number((notional / mark).toPrecision(6)) : 0,
+        sizeBase: size,
         notionalUsd: Math.round(notional * 100) / 100,
         entryPrice: Number(p.entryPriceUsd ?? NaN),
         markPrice: mark ?? NaN,
         liqPrice: liq,
         distanceToLiqPct: distance !== null ? Math.round(distance * 100) / 100 : null,
-        uPnlUsd: num(sub.margin?.unrealizedPnl),
+        uPnlUsd: upnl !== null ? Math.round(upnl * 100) / 100 : null,
         riskState: sub.margin?.riskState ?? null,
         riskTier: sub.margin?.riskTier ?? null,
         funding: { hourlyRatePct: hourly, usdPerDay: fundingPerDay(hourly, side, notional) },
@@ -85,8 +108,11 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
         const book = normalizeBook(rawBook);
         const s = shield(book, r.side, r.liqPrice);
         const burst = biggestBurst(candles, r.side);
+        // usdToLiq is all visible liquidity between mid and the liquidation price;
+        // once it is gone nothing visible stands in the way, so the burst
+        // comparison holds even when the book thins out before liq.
         const ratio = s.usdToLiq !== null && burst ? Math.round((s.usdToLiq / burst) * 10) / 10 : null;
-        sh = { ...s, biggestBurstUsd: burst, ratio: s.bookExhausted ? null : ratio };
+        sh = { ...s, biggestBurstUsd: burst, ratio };
         const e = exitCost(book, r.side, r.sizeBase);
         ex = { slippagePct: e.slippagePct, slippageUsd: e.slippageUsd };
         if (!e.filledAll && e.slippagePct !== null) warnings.push(`${r.symbol}: visible book too thin to close the whole position at once.`);
@@ -98,7 +124,8 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
         );
       }
     }
-    const { detailed: _d, ...base } = r;
+    const base: Omit<Row, "detailed"> = { ...r };
+    delete (base as Partial<Row>).detailed;
     const light = trafficLight({
       distanceToLiqPct: base.distanceToLiqPct,
       riskTier: base.riskTier,

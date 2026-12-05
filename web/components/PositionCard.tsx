@@ -26,9 +26,60 @@ const LIGHT: Record<Light, { label: string; pill: string; dot: string; edge: str
   },
 };
 
-export function PositionCard({ p }: { p: AspisPosition }) {
+/** True when the API skipped (or failed) the order-book walk for this position. */
+export function isShieldMissing(p: AspisPosition): boolean {
+  return (
+    p.shield.usdToLiq == null &&
+    p.shield.biggestBurstUsd == null &&
+    p.shield.bookCoversPct == null &&
+    p.exit.slippagePct == null
+  );
+}
+
+/** Distance to liquidation, readable even for absurd values (1,472,671%). */
+function distanceText(d: number): string {
+  if (d >= 1000) return ">999%";
+  if (d >= 100) return `${Math.round(d)}%`;
+  return pct(d);
+}
+
+function BookEdgeNote({ p }: { p: AspisPosition }) {
+  const edge =
+    p.shield.bookCoversPct != null
+      ? `${p.side === "long" ? "−" : "+"}${pct(p.shield.bookCoversPct, 1)}`
+      : null;
+  const near = p.distanceToLiqPct != null && p.distanceToLiqPct < 10;
+  if (near) {
+    return (
+      <div className="mt-3 flex gap-2 rounded-lg bg-amber-400/10 px-3 py-2.5 text-sm text-amber-200 ring-1 ring-amber-400/25">
+        <AlertIcon size={16} className="mt-0.5 shrink-0" />
+        <p>
+          The visible order book runs out at{" "}
+          <span className="font-semibold tabular-nums">{edge ?? "?"}</span> — before your
+          liquidation price
+        </p>
+      </div>
+    );
+  }
+  return (
+    <p className="mt-3 rounded-lg bg-slate-800/50 px-3 py-2 text-xs leading-snug text-slate-400">
+      Your liquidation price is past where the visible order book thins out
+      {edge && <span className="tabular-nums"> ({edge})</span>}, so this counts the whole visible
+      book — the real cushion is likely larger.
+    </p>
+  );
+}
+
+export function PositionCard({
+  p,
+  shieldMissingReason = "Order book unavailable right now — the shield will appear on the next refresh.",
+}: {
+  p: AspisPosition;
+  shieldMissingReason?: string;
+}) {
   const light = LIGHT[p.light];
   const isLong = p.side === "long";
+  const shieldMissing = isShieldMissing(p);
   const pressure = isLong ? "selling" : "buying";
   const burstLabel = `Biggest 1-min ${isLong ? "sell" : "buy"} burst (24h)`;
 
@@ -83,7 +134,7 @@ export function PositionCard({ p }: { p: AspisPosition }) {
           <Stat label="Liquidation" value={p.liqPrice != null ? price(p.liqPrice) : "None"} />
           <Stat
             label="Distance"
-            value={p.distanceToLiqPct != null ? pct(p.distanceToLiqPct) : "—"}
+            value={p.distanceToLiqPct != null ? distanceText(p.distanceToLiqPct) : "—"}
             align="right"
           />
         </dl>
@@ -108,16 +159,16 @@ export function PositionCard({ p }: { p: AspisPosition }) {
           Shield
         </div>
 
-        {p.shield.bookExhausted ? (
-          <div className="mt-2 flex gap-2 rounded-lg bg-amber-400/10 px-3 py-2.5 text-sm text-amber-200 ring-1 ring-amber-400/25">
-            <AlertIcon size={16} className="mt-0.5 shrink-0" />
-            <p>
-              The visible order book runs out at{" "}
-              <span className="font-semibold tabular-nums">
-                {isLong ? "−" : "+"}
-                {p.shield.bookCoversPct != null ? pct(p.shield.bookCoversPct, 1) : "?"}
-              </span>{" "}
-              — before your liquidation price
+        {shieldMissing ? (
+          <div className="mt-2">
+            <p className="text-base font-medium text-slate-300">Not computed</p>
+            <p className="mt-0.5 text-sm text-slate-500">{shieldMissingReason}</p>
+          </div>
+        ) : p.liqPrice == null ? (
+          <div className="mt-1">
+            <p className="text-2xl font-semibold tracking-tight text-slate-50">Out of reach</p>
+            <p className="mt-0.5 text-sm text-slate-400">
+              No amount of {pressure} can liquidate this position right now.
             </p>
           </div>
         ) : p.shield.usdToLiq != null ? (
@@ -128,22 +179,25 @@ export function PositionCard({ p }: { p: AspisPosition }) {
             <p className="mt-0.5 text-sm text-slate-400">
               of {pressure} to reach your liquidation
             </p>
+            {p.shield.bookExhausted && <BookEdgeNote p={p} />}
           </div>
         ) : (
-          <div className="mt-1">
-            <p className="text-2xl font-semibold tracking-tight text-slate-50">Out of reach</p>
-            <p className="mt-0.5 text-sm text-slate-400">
-              No amount of {pressure} can liquidate this position right now.
+          <div className="mt-2">
+            <p className="text-base font-medium text-slate-300">Unavailable</p>
+            <p className="mt-0.5 text-sm text-slate-500">
+              No visible {isLong ? "bids" : "asks"} on Phoenix&apos;s order book right now.
             </p>
           </div>
         )}
 
-        <p className="mt-4 text-sm text-slate-300">
-          {burstLabel}:{" "}
-          <span className="font-medium tabular-nums text-slate-100">
-            {usdCompact(p.shield.biggestBurstUsd)}
-          </span>
-        </p>
+        {!shieldMissing && (
+          <p className="mt-4 text-sm text-slate-300">
+            {burstLabel}:{" "}
+            <span className="font-medium tabular-nums text-slate-100">
+              {usdCompact(p.shield.biggestBurstUsd)}
+            </span>
+          </p>
+        )}
 
         {p.shield.usdToLiq != null && p.shield.biggestBurstUsd != null && (
           <div className="mt-3">

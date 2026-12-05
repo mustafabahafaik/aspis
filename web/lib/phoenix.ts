@@ -47,6 +47,8 @@ export interface PhoenixPositionRow {
   symbol: string;
   basePositionLots: string;
   entryPriceUsd?: string;
+  /** Signed quote (USDC) lots, 1e-6 USD each: minus the entry cost. */
+  virtualQuotePositionLots?: string;
 }
 export interface PhoenixSubaccount {
   subaccountIndex: number;

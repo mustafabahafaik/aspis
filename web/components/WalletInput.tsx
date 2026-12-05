@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { EXAMPLE_WALLET, isValidWallet } from "@/lib/format";
+import { EXAMPLE_WALLETS, isValidWallet } from "@/lib/format";
 
 export function WalletInput() {
   const router = useRouter();
@@ -65,13 +66,24 @@ export function WalletInput() {
           Check
         </button>
       </form>
-      <button
-        type="button"
-        onClick={() => router.push(`/w/${EXAMPLE_WALLET}`)}
-        className="mt-3 h-12 w-full rounded-xl border border-slate-700/80 bg-transparent font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/40"
-      >
-        Try a live example
-      </button>
+      <div className="mt-6">
+        <p className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-500">
+          Try a live example
+        </p>
+        <ul className="flex flex-wrap gap-2">
+          {EXAMPLE_WALLETS.map((ex) => (
+            <li key={ex.wallet}>
+              <Link
+                href={`/w/${ex.wallet}`}
+                className="inline-flex h-9 items-center rounded-full border border-slate-700/80 px-3.5 text-sm font-medium text-slate-200 transition hover:border-slate-500 hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/40"
+              >
+                {ex.label}
+                <span className="sr-only"> — {ex.hint}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

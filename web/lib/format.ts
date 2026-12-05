@@ -71,4 +71,21 @@ export function isValidWallet(w: string): boolean {
   return BASE58_RE.test(w.trim());
 }
 
-export const EXAMPLE_WALLET = "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo";
+/** Live wallets on Phoenix that show off different situations. */
+export const EXAMPLE_WALLETS = [
+  {
+    label: "Near liquidation",
+    hint: "Isolated SOL long a few % from liq",
+    wallet: "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo",
+  },
+  {
+    label: "Multi-market",
+    hint: "13 positions incl. equities",
+    wallet: "J7cQBzPGC68ePJj2NCS6uQdg5t9yLmQp4zvNmsCZNbrH",
+  },
+  {
+    label: "Large short",
+    hint: "$60K SOL short",
+    wallet: "3ctHNWw9NtU2Vwnx2fAhLpcgHHqjEV4nY9BQvxSrtuFr",
+  },
+] as const;

@@ -46,16 +46,22 @@ export interface ShieldResult {
  * usdToLiq is the whole visible side (a lower bound).
  */
 /**
- * How far from mid the "real" book reaches: the distance at which 90% of the
- * side's visible size has accumulated. Ignores the long tail of stray far-away
- * orders (e.g. a lone bid at $1) that would make the book look infinitely deep.
+ * How far from mid the "real" book reaches: the distance at which 99% of the
+ * side's visible dollar notional has accumulated. Ignores the long tail of
+ * stray far-away orders (e.g. a lone bid at $1) that would make the book look
+ * infinitely deep.
+ *
+ * Weighted by notional, not size: on live SOL (Dec 2026) the bid ladder runs
+ * evenly to -2.5% and then gaps to stray orders worth <0.5% of the side. A
+ * 90%-of-size cut put the edge at -2.2%, inside the ladder; 99% of notional
+ * lands on the ladder's real last level.
  */
-export function denseReachPct(levels: Level[], mid: number, share = 0.9): number | null {
-  const total = levels.reduce((s, [, q]) => s + q, 0);
+export function denseReachPct(levels: Level[], mid: number, share = 0.99): number | null {
+  const total = levels.reduce((s, [p, q]) => s + p * q, 0);
   if (!total) return null;
   let acc = 0;
   for (const [p, q] of levels) {
-    acc += q;
+    acc += p * q;
     if (acc >= total * share) return round((Math.abs(p - mid) / mid) * 100, 2);
   }
   return round((Math.abs(levels[levels.length - 1][0] - mid) / mid) * 100, 2);
@@ -131,10 +137,22 @@ export function biggestBurst(candles: Candle[], side: "long" | "short"): number 
 }
 
 /**
- * Phoenix funding: positive rate = longs pay shorts. The API's
- * `current_funding_rate` is per hour and appears to be expressed in percent
- * (annualized_funding_rate == hourly x 8760). Returns signed dollars per day
- * from the trader's point of view (negative = pays).
+ * Funding in signed dollars per day from the trader's point of view
+ * (negative = pays). Positive rate = longs pay shorts.
+ *
+ * UNITS — verified against live data on 2026-12-05:
+ * `current_funding_rate` from /v1/markets/stats/latest is PERCENT PER HOUR.
+ *  - eight_hour_funding_rate == current x 8 and annualized_funding_rate ==
+ *    current x 8760 for every market, so all three share one unit.
+ *  - SOL current = 0.0012257 -> annualized 10.74, i.e. the usual 0.01%/8h
+ *    baseline (10.95% APR). As a fraction it would be 1,074% APR.
+ *  - /v1/funding/overview/SOL settles hourly: fundingAmountPerUnit 0.0007 USD
+ *    at mark 56.57 = 1.24e-5/h = 0.00124%/h (its `fundingRate` field, 0.124,
+ *    is the same rate in basis points).
+ *  - Trader state: a 81.25 SOL long ($4,642) had unsettledFundingOwed
+ *    -$0.0569 = 4,642 x 0.0012257 / 100, exactly one hour, and negative for
+ *    the long, confirming both the unit and the sign.
+ * Hence: rate / 100 x notional x 24 per day.
  */
 export function fundingPerDay(hourlyRatePct: number | null, side: "long" | "short", notionalUsd: number): number | null {
   if (hourlyRatePct === null || !Number.isFinite(hourlyRatePct)) return null;
@@ -164,31 +182,33 @@ const money = (n: number) =>
   Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : Math.abs(n) >= 1e3 ? `$${(n / 1e3).toFixed(0)}K` : `$${n.toFixed(0)}`;
 
 export function explain(p: Pick<AspisPosition, "symbol" | "side" | "liqPrice" | "distanceToLiqPct" | "shield">): string {
-  const dir = p.side === "long" ? "above" : "below";
+  const move = p.side === "long" ? "fall" : "rise";
   const flow = p.side === "long" ? "selling" : "buying";
+  const burst = p.side === "long" ? "sell" : "buy";
   if (p.liqPrice === null || p.distanceToLiqPct === null) {
     return "No price can liquidate this position right now — the account holds enough collateral.";
   }
-  const d = p.distanceToLiqPct >= 100 ? "more than 100%" : `${p.distanceToLiqPct.toFixed(1)}%`;
-  if (p.shield.bookExhausted) {
-    const reach = p.shield.bookCoversPct !== null ? ` (it thins out about ${p.shield.bookCoversPct.toFixed(1)}% from the price)` : "";
-    return p.distanceToLiqPct >= 10
-      ? `${p.symbol} is ${d} ${dir} your liquidation price — further than Phoenix's visible order book reaches${reach}.`
-      : `${p.symbol} is ${d} ${dir} your liquidation price, and the visible order book thins out before reaching it${reach} — a large order could gap the price there.`;
-  }
-  if (p.shield.usdToLiq !== null && p.shield.ratio !== null) {
-    const times =
-      p.shield.ratio >= 1.5
-        ? `roughly ${Math.round(p.shield.ratio)}× today's biggest one-minute ${flow} burst`
+  const pct = p.distanceToLiqPct;
+  const d = pct >= 1000 ? "more than 10×" : pct >= 100 ? `${Math.round(pct)}%` : `${pct.toFixed(1)}%`;
+  const head = `${p.symbol} would have to ${move} ${d} to reach your liquidation price`;
+  const times =
+    p.shield.ratio === null
+      ? ""
+      : p.shield.ratio >= 1.5
+        ? ` — roughly ${Math.round(p.shield.ratio)}× today's biggest one-minute ${burst} burst`
         : p.shield.ratio >= 1
-          ? `about the size of today's biggest one-minute ${flow} burst`
-          : `less than today's biggest one-minute ${flow} burst`;
-    return `${p.symbol} is ${d} ${dir} your liquidation price; about ${money(p.shield.usdToLiq)} of ${flow} on Phoenix would get it there — ${times}.`;
+          ? ` — about the size of today's biggest one-minute ${burst} burst`
+          : ` — less than today's biggest one-minute ${burst} burst`;
+  if (p.shield.bookExhausted && p.shield.usdToLiq !== null) {
+    const reach = p.shield.bookCoversPct !== null ? ` about ${p.shield.bookCoversPct.toFixed(1)}% away` : "";
+    return pct >= 10
+      ? `${head}, further than Phoenix's visible order book reaches (it thins out${reach}).`
+      : `${head}. Phoenix's visible order book thins out${reach}, so about ${money(p.shield.usdToLiq)} of ${flow} could gap the price there${times}.`;
   }
   if (p.shield.usdToLiq !== null) {
-    return `${p.symbol} is ${d} ${dir} your liquidation price; about ${money(p.shield.usdToLiq)} of ${flow} on Phoenix would get it there.`;
+    return `${head}; about ${money(p.shield.usdToLiq)} of ${flow} on Phoenix would get it there${times}.`;
   }
-  return `${p.symbol} is ${d} ${dir} your liquidation price.`;
+  return `${head}.`;
 }
 
 export function solflareUrl(): string {

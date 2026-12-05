@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AspisPositionsResponse } from "@/types/aspis";
-import { fetchPositions, sortByRisk } from "@/lib/api";
+import { fetchPositions, isPermanentError, sortByRisk } from "@/lib/api";
+import { MAX_DETAILED } from "@/lib/limits";
 import { isValidWallet, shortWallet } from "@/lib/format";
 import { PositionCard } from "./PositionCard";
 import { PositionsSkeleton } from "./PositionsSkeleton";
@@ -14,14 +15,33 @@ const REFRESH_MS = 15_000;
 
 type State =
   | { status: "loading" }
-  | { status: "error"; message: string }
+  | { status: "error"; message: string; permanent: boolean }
   | { status: "ready"; data: AspisPositionsResponse; fetchedAt: number };
 
 export function WalletView() {
   const params = useParams<{ wallet: string }>();
   const wallet = decodeURIComponent(params.wallet ?? "").trim();
-  const valid = isValidWallet(wallet);
 
+  if (!isValidWallet(wallet)) {
+    return (
+      <StatusPanel
+        title="That doesn't look like a Solana address"
+        body="Wallet addresses are base58 and 32–44 characters long."
+        action={
+          <Link href="/" className={secondaryBtn}>
+            Try another address
+          </Link>
+        }
+      />
+    );
+  }
+
+  // Keyed by wallet: Next keeps visited routes mounted (Activity), and a
+  // reused instance must never show one wallet's positions under another's address.
+  return <WalletPositions key={wallet} wallet={wallet} />;
+}
+
+function WalletPositions({ wallet }: { wallet: string }) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState(false);
@@ -37,7 +57,6 @@ export function WalletView() {
 
   // Fetch on mount, wallet change and every refresh request.
   useEffect(() => {
-    if (!valid) return;
     const controller = new AbortController();
     fetchPositions(wallet, controller.signal).then(
       (data) => {
@@ -53,13 +72,13 @@ export function WalletView() {
         const message = err instanceof Error ? err.message : "Something went wrong.";
         // Keep showing the last good data if a background refresh fails.
         if (hasData.current) setRefreshError(true);
-        else setState({ status: "error", message });
+        else setState({ status: "error", message, permanent: isPermanentError(err) });
         setRefreshing(false);
         setAttemptAt(Date.now());
       },
     );
     return () => controller.abort();
-  }, [valid, wallet, nonce]);
+  }, [wallet, nonce]);
 
   // Schedule the next auto-refresh 15s after the last attempt (only while the tab is visible).
   useEffect(() => {
@@ -88,19 +107,18 @@ export function WalletView() {
     [state],
   );
 
-  if (!valid) {
-    return (
-      <StatusPanel
-        title="That doesn't look like a Solana address"
-        body="Wallet addresses are base58 and 32–44 characters long."
-        action={
-          <Link href="/" className={secondaryBtn}>
-            Try another address
-          </Link>
-        }
-      />
-    );
-  }
+  // Positions the API book-walks: the MAX_DETAILED largest by notional.
+  const largestIds = useMemo(
+    () =>
+      new Set(
+        [...positions]
+          .sort((a, b) => b.notionalUsd - a.notionalUsd)
+          .slice(0, MAX_DETAILED)
+          .map((p) => p.id),
+      ),
+    [positions],
+  );
+  const capped = positions.length > MAX_DETAILED;
 
   return (
     <div className="space-y-4">
@@ -119,33 +137,31 @@ export function WalletView() {
       {state.status === "error" && (
         <StatusPanel
           icon={<AlertIcon size={20} className="text-red-300" />}
-          title="Couldn't load positions"
+          title={state.permanent ? "Invalid wallet address" : "Couldn't load positions"}
           body={state.message}
           action={
-            <button
-              type="button"
-              onClick={() => {
-                setState({ status: "loading" });
-                setNonce((n) => n + 1);
-              }}
-              className={secondaryBtn}
-            >
-              <RefreshIcon size={15} /> Retry
-            </button>
+            state.permanent ? (
+              <Link href="/" className={secondaryBtn}>
+                Try another address
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setState({ status: "loading" });
+                  setNonce((n) => n + 1);
+                }}
+                className={secondaryBtn}
+              >
+                <RefreshIcon size={15} /> Retry
+              </button>
+            )
           }
         />
       )}
 
       {state.status === "ready" && (
         <>
-          {state.data.warnings.length > 0 && (
-            <ul className="space-y-1 rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-3 text-xs text-slate-400">
-              {state.data.warnings.map((w, i) => (
-                <li key={i}>{w}</li>
-              ))}
-            </ul>
-          )}
-
           {positions.length === 0 ? (
             <StatusPanel
               icon={<ShieldIcon size={20} className="text-slate-400" />}
@@ -161,12 +177,23 @@ export function WalletView() {
             <div className="space-y-4">
               <p className="px-1 text-xs text-slate-500">
                 {positions.length} open position{positions.length === 1 ? "" : "s"} · riskiest first
+                {capped && ` · shield computed for the ${MAX_DETAILED} largest`}
               </p>
               {positions.map((p) => (
-                <PositionCard key={p.id} p={p} />
+                <PositionCard
+                  key={p.id}
+                  p={p}
+                  shieldMissingReason={
+                    capped && !largestIds.has(p.id)
+                      ? `Shield computed for the ${MAX_DETAILED} largest positions.`
+                      : undefined
+                  }
+                />
               ))}
             </div>
           )}
+
+          {state.data.warnings.length > 0 && <Notes warnings={state.data.warnings} />}
         </>
       )}
     </div>
@@ -259,6 +286,29 @@ function WalletBar({
         </div>
       )}
     </div>
+  );
+}
+
+/** API warnings, collapsed by default. */
+function Notes({ warnings }: { warnings: string[] }) {
+  return (
+    <details className="group rounded-xl border border-slate-800 bg-slate-900/40 text-xs text-slate-400">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-slate-400 hover:text-slate-200 [&::-webkit-details-marker]:hidden">
+        <span>
+          Notes <span className="tabular-nums text-slate-500">({warnings.length})</span>
+        </span>
+        <span aria-hidden="true" className="transition-transform group-open:rotate-180">
+          ▾
+        </span>
+      </summary>
+      <ul className="space-y-1.5 border-t border-slate-800 px-4 py-3">
+        {warnings.map((w, i) => (
+          <li key={i} className="leading-snug">
+            {w}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
