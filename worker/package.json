@@ -6,9 +6,12 @@
   "description": "Aspis worker: Phoenix market recorder, book-walk engine and Telegram alerts",
   "scripts": {
     "record": "tsx src/recorder.ts",
+    "watch": "tsx src/watcher.ts",
+    "probe": "tsx src/probe-traders.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@ellipsis-labs/rise": "^0.13.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
