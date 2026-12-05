@@ -8,3 +8,6 @@ dist/
 .vercel/
 *.log
 .DS_Store
+
+# Solana devnet keypair for the ledger memo proofs
+worker/ledger-keypair.json
