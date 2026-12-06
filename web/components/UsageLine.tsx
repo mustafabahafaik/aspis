@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 
 /** "Watching N wallets for M Telegram users", or nothing at all if the numbers aren't available. */
-export function UsageLine() {
+export function UsageLine({ className = "text-xs text-slate-500" }: { className?: string }) {
   const [s, setS] = useState<{ watchedWallets: number; telegramUsers: number } | null>(null);
   useEffect(() => {
     const ctrl = new AbortController();
@@ -18,7 +18,7 @@ export function UsageLine() {
   if (!s || s.watchedWallets === 0 || s.telegramUsers === 0) return null;
   const plural = (n: number, w: string) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
   return (
-    <p className="text-xs text-slate-500">
+    <p className={className}>
       Watching {plural(s.watchedWallets, "wallet")} for {plural(s.telegramUsers, "Telegram user")}
     </p>
   );

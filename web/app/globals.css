@@ -4,6 +4,15 @@
   --background: #070b12;
   --foreground: #e2e8f0;
   color-scheme: dark;
+
+  /* Knight-scene palette (landing and start pages; the rest follows in the restyle). */
+  --night: #232b3a;
+  --dusk: #34405a;
+  --steel: #8fa9c9;
+  --petal: #f3efe6;
+  --filigree: #e2c98f;
+  --moss: #8fb39a;
+  --rose: #e39a9a;
 }
 
 @theme inline {
@@ -11,6 +20,16 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-instrument), ui-serif, Georgia, serif;
+  --font-ui: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+
+  --color-night: var(--night);
+  --color-dusk: var(--dusk);
+  --color-steel: var(--steel);
+  --color-petal: var(--petal);
+  --color-filigree: var(--filigree);
+  --color-moss: var(--moss);
+  --color-rose: var(--rose);
 }
 
 body {
@@ -42,4 +61,112 @@ body {
     animation: none;
     width: 0%;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   Knight hero: a paused VHS frame. Photo + grade layers are static; the
+   flowers are the only motion (transform-only, so it stays on the GPU).
+   ------------------------------------------------------------------------ */
+
+.hero-placeholder {
+  background:
+    linear-gradient(to top, #33463b 0%, #3e5246 10%, rgb(62 82 70 / 0) 34%),
+    radial-gradient(120% 80% at 30% 55%, #3a4a68 0%, transparent 60%),
+    linear-gradient(160deg, #34405a 0%, #2a3446 45%, #3e5246 100%);
+}
+
+/* The photo, fitted to the viewport height and anchored left. The outer box fades its right
+   edge into the blurred extension; the inner box mirrors the photo (armor on the left) and
+   grades it. Mask and filter live on separate boxes: software rendering drops the element
+   when both sit on the same one. */
+.hero-photo {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  aspect-ratio: var(--hero-aspect, 1.5);
+  max-width: none;
+  mask-image: linear-gradient(to left, transparent 0, #000 16%);
+}
+
+.hero-photo-grade {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(-1);
+  filter: url(#vhs-bleed) saturate(0.6) contrast(0.86) brightness(1.06) sepia(0.1);
+}
+
+/* Heavily blurred, darkened stretch of the photo that fills whatever the photo leaves on the right. */
+.hero-extension {
+  position: absolute;
+  inset: -60px;
+  transform: scaleX(-1);
+  filter: blur(48px) brightness(0.85) saturate(0.55) contrast(0.85);
+}
+
+@media (max-width: 767px) {
+  .hero-photo {
+    inset: 0;
+    width: 100%;
+    aspect-ratio: auto;
+    mask-image: none;
+  }
+}
+
+.vhs-lift {
+  /* Lifted blacks: nothing in the frame gets darker than night. */
+  background: var(--night);
+  mix-blend-mode: lighten;
+}
+
+.vhs-tint {
+  /* Cool lilac/blue cast. */
+  background: #8d8fd0;
+  mix-blend-mode: soft-light;
+  opacity: 0.45;
+}
+
+.vhs-scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgb(10 12 20 / 0.22) 0,
+    rgb(10 12 20 / 0.22) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  opacity: 0.4;
+}
+
+.vhs-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  opacity: 0.09;
+}
+
+/* Swaying flowers: each sways around its stem base. */
+@keyframes sway {
+  from {
+    transform: rotate(calc(var(--amp) * -1));
+  }
+  to {
+    transform: rotate(var(--amp));
+  }
+}
+
+.flower {
+  position: absolute;
+  transform-origin: 50% 100%;
+  animation: sway var(--dur) ease-in-out var(--delay) infinite alternate;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flower {
+    animation: none;
+  }
+}
+
+/* Visible focus on the knight pages. */
+.knight :focus-visible {
+  outline: 2px solid var(--filigree);
+  outline-offset: 3px;
 }
