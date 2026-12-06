@@ -1,0 +1,710 @@
+{
+ "version": 1,
+ "generatedAt": "2026-12-06T17:36:09.051Z",
+ "method": [
+  "Events: 'telegram' = alerts the Aspis bot actually sent; 'radar' = the first time a watched position's distance to liquidation fell below 5 %, 3 % or 2 % (a level re-arms after recovering 1 pp; positions are baselined when first seen).",
+  "Prices are Phoenix mark prices from 1-minute candles (close of the candle ending at or just before the horizon); if candles are unavailable, the recorder's own market feed is used.",
+  "Adverse move = price change against the position since the alert, in % (long: price down is positive).",
+  "Worst price / closest distance = most adverse 1-minute mark low (long) or high (short) between the alert and the horizon, measured against the liquidation price recorded with the alert.",
+  "Liquidated = Phoenix's liquidation history lists this market/subaccount/side within 1 h, or the position vanished from the watcher's snapshots while a liquidation fill printed on that market. Closed = vanished without a liquidation. Still open = still present ~1 h later."
+ ],
+ "events": [
+  {
+   "id": "radar-a1eb251d74b0d8d8",
+   "source": "radar",
+   "ts": "2026-12-06T16:35:52.818Z",
+   "wallet": "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo",
+   "symbol": "SOL",
+   "side": "short",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 2,
+   "critical": true,
+   "light": "red",
+   "markPrice": 62.94,
+   "liqPrice": 64.04,
+   "distanceToLiqPct": 1.748,
+   "outcome": {
+    "m15": {
+     "price": 62.33,
+     "adverseMovePct": -0.9692,
+     "worstPrice": 62.99,
+     "worstAdverseMovePct": 0.0794,
+     "minDistanceToLiqPct": 1.667,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T16:56:07.195Z"
+    },
+    "h1": null,
+    "status": null
+   }
+  },
+  {
+   "id": "radar-208a56736a4bcb48",
+   "source": "radar",
+   "ts": "2026-12-06T11:42:08.566Z",
+   "wallet": "HCTehFwiw95Ei4HtmXEbKj5FRmNfpMjvhfUUCiVKLy4D",
+   "symbol": "XPL",
+   "side": "long",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 5,
+   "critical": false,
+   "light": "red",
+   "markPrice": 0.02482,
+   "liqPrice": 0.02359,
+   "distanceToLiqPct": 4.956,
+   "outcome": {
+    "m15": {
+     "price": 0.02467,
+     "adverseMovePct": 0.6044,
+     "worstPrice": 0.02463,
+     "worstAdverseMovePct": 0.7655,
+     "minDistanceToLiqPct": 4.222,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T12:00:54.521Z"
+    },
+    "h1": {
+     "price": 0.02577,
+     "adverseMovePct": -3.8276,
+     "worstPrice": 0.02438,
+     "worstAdverseMovePct": 1.7728,
+     "minDistanceToLiqPct": 3.24,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T12:45:56.683Z"
+    },
+    "status": {
+     "status": "closed",
+     "liquidatedWithin1h": false,
+     "closedWithin1h": true,
+     "liquidation": null,
+     "evidence": "Vanished from the snapshots after 11:44 UTC with no liquidation on record.",
+     "resolvedAt": "2026-12-06T12:50:56.979Z"
+    }
+   }
+  },
+  {
+   "id": "radar-2ef35b18aa94756b",
+   "source": "radar",
+   "ts": "2026-12-06T09:33:51.509Z",
+   "wallet": "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo",
+   "symbol": "SOL",
+   "side": "short",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 2,
+   "critical": true,
+   "light": "red",
+   "markPrice": 58.97,
+   "liqPrice": 60.12,
+   "distanceToLiqPct": 1.95,
+   "outcome": {
+    "m15": {
+     "price": 59.16,
+     "adverseMovePct": 0.3222,
+     "worstPrice": 59.29,
+     "worstAdverseMovePct": 0.5426,
+     "minDistanceToLiqPct": 1.4,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T09:55:47.337Z"
+    },
+    "h1": {
+     "price": 59.95,
+     "adverseMovePct": 1.6619,
+     "worstPrice": 60.14,
+     "worstAdverseMovePct": 1.9841,
+     "minDistanceToLiqPct": -0.033,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T10:40:49.193Z"
+    },
+    "status": {
+     "status": "closed",
+     "liquidatedWithin1h": false,
+     "closedWithin1h": true,
+     "liquidation": null,
+     "evidence": "Vanished from the snapshots after 09:39 UTC with no liquidation on record.",
+     "resolvedAt": "2026-12-06T10:40:49.193Z"
+    }
+   }
+  },
+  {
+   "id": "radar-5a45566ada0c1e36",
+   "source": "radar",
+   "ts": "2026-12-06T07:47:50.855Z",
+   "wallet": "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo",
+   "symbol": "XPL",
+   "side": "long",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 5,
+   "critical": false,
+   "light": "red",
+   "markPrice": 0.0239,
+   "liqPrice": 0.02275,
+   "distanceToLiqPct": 4.812,
+   "outcome": {
+    "m15": {
+     "price": 0.0238,
+     "adverseMovePct": 0.4184,
+     "worstPrice": 0.02379,
+     "worstAdverseMovePct": 0.4603,
+     "minDistanceToLiqPct": 4.372,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T08:05:39.950Z"
+    },
+    "h1": {
+     "price": 0.02387,
+     "adverseMovePct": 0.1255,
+     "worstPrice": 0.02376,
+     "worstAdverseMovePct": 0.5858,
+     "minDistanceToLiqPct": 4.251,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T08:50:44.208Z"
+    },
+    "status": {
+     "status": "open",
+     "liquidatedWithin1h": false,
+     "closedWithin1h": false,
+     "liquidation": null,
+     "evidence": "Still in the watcher's snapshots 1 h after the alert.",
+     "resolvedAt": "2026-12-06T08:55:44.789Z"
+    }
+   }
+  },
+  {
+   "id": "radar-455416f3d87ba368",
+   "source": "radar",
+   "ts": "2026-12-06T07:03:50.717Z",
+   "wallet": "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo",
+   "symbol": "XPL",
+   "side": "long",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 5,
+   "critical": false,
+   "light": "red",
+   "markPrice": 0.0239,
+   "liqPrice": 0.02275,
+   "distanceToLiqPct": 4.812,
+   "outcome": {
+    "m15": {
+     "price": 0.02429,
+     "adverseMovePct": -1.6318,
+     "worstPrice": 0.0239,
+     "worstAdverseMovePct": 0,
+     "minDistanceToLiqPct": 4.812,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T07:25:38.251Z"
+    },
+    "h1": {
+     "price": 0.02392,
+     "adverseMovePct": -0.0837,
+     "worstPrice": 0.02379,
+     "worstAdverseMovePct": 0.4603,
+     "minDistanceToLiqPct": 4.372,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T08:10:40.307Z"
+    },
+    "status": {
+     "status": "open",
+     "liquidatedWithin1h": false,
+     "closedWithin1h": false,
+     "liquidation": null,
+     "evidence": "Still in the watcher's snapshots 1 h after the alert.",
+     "resolvedAt": "2026-12-06T08:10:40.307Z"
+    }
+   }
+  },
+  {
+   "id": "radar-122a725c783310ce",
+   "source": "radar",
+   "ts": "2026-12-06T06:05:50.443Z",
+   "wallet": "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo",
+   "symbol": "XPL",
+   "side": "long",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 5,
+   "critical": false,
+   "light": "red",
+   "markPrice": 0.02393,
+   "liqPrice": 0.02276,
+   "distanceToLiqPct": 4.889,
+   "outcome": {
+    "m15": {
+     "price": 0.02376,
+     "adverseMovePct": 0.7104,
+     "worstPrice": 0.0237,
+     "worstAdverseMovePct": 0.9611,
+     "minDistanceToLiqPct": 3.966,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T06:25:35.176Z"
+    },
+    "h1": {
+     "price": 0.02395,
+     "adverseMovePct": -0.0836,
+     "worstPrice": 0.0237,
+     "worstAdverseMovePct": 0.9611,
+     "minDistanceToLiqPct": 3.966,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T07:10:36.895Z"
+    },
+    "status": {
+     "status": "open",
+     "liquidatedWithin1h": false,
+     "closedWithin1h": false,
+     "liquidation": null,
+     "evidence": "Still in the watcher's snapshots 1 h after the alert.",
+     "resolvedAt": "2026-12-06T07:15:37.468Z"
+    }
+   }
+  },
+  {
+   "id": "radar-8973b177293270bc",
+   "source": "radar",
+   "ts": "2026-12-06T04:33:50.161Z",
+   "wallet": "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo",
+   "symbol": "XPL",
+   "side": "long",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 5,
+   "critical": false,
+   "light": "red",
+   "markPrice": 0.02394,
+   "liqPrice": 0.02276,
+   "distanceToLiqPct": 4.929,
+   "outcome": {
+    "m15": {
+     "price": 0.02391,
+     "adverseMovePct": 0.1253,
+     "worstPrice": 0.02376,
+     "worstAdverseMovePct": 0.7519,
+     "minDistanceToLiqPct": 4.209,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T04:55:29.553Z"
+    },
+    "h1": {
+     "price": 0.02421,
+     "adverseMovePct": -1.1278,
+     "worstPrice": 0.02368,
+     "worstAdverseMovePct": 1.086,
+     "minDistanceToLiqPct": 3.885,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T05:40:31.161Z"
+    },
+    "status": {
+     "status": "open",
+     "liquidatedWithin1h": false,
+     "closedWithin1h": false,
+     "liquidation": null,
+     "evidence": "Still in the watcher's snapshots 1 h after the alert.",
+     "resolvedAt": "2026-12-06T05:40:31.161Z"
+    }
+   }
+  },
+  {
+   "id": "radar-ca05ecd7f2a3b440",
+   "source": "radar",
+   "ts": "2026-12-06T03:42:08.363Z",
+   "wallet": "HCTehFwiw95Ei4HtmXEbKj5FRmNfpMjvhfUUCiVKLy4D",
+   "symbol": "SOL",
+   "side": "long",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 2,
+   "critical": true,
+   "light": "red",
+   "markPrice": 59.32,
+   "liqPrice": 58.18,
+   "distanceToLiqPct": 1.922,
+   "outcome": {
+    "m15": {
+     "price": 59.14,
+     "adverseMovePct": 0.3034,
+     "worstPrice": 58.98,
+     "worstAdverseMovePct": 0.5732,
+     "minDistanceToLiqPct": 1.356,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T04:00:25.912Z"
+    },
+    "h1": {
+     "price": 58.74,
+     "adverseMovePct": 0.9777,
+     "worstPrice": 58.65,
+     "worstAdverseMovePct": 1.1295,
+     "minDistanceToLiqPct": 0.801,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T04:45:28.524Z"
+    },
+    "status": {
+     "status": "open",
+     "liquidatedWithin1h": false,
+     "closedWithin1h": false,
+     "liquidation": null,
+     "evidence": "Still in the watcher's snapshots 1 h after the alert.",
+     "resolvedAt": "2026-12-06T04:50:28.861Z"
+    }
+   }
+  },
+  {
+   "id": "radar-16ae1df8d5145f36",
+   "source": "radar",
+   "ts": "2026-12-06T03:08:08.346Z",
+   "wallet": "HCTehFwiw95Ei4HtmXEbKj5FRmNfpMjvhfUUCiVKLy4D",
+   "symbol": "SOL",
+   "side": "short",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 2,
+   "critical": true,
+   "light": "red",
+   "markPrice": 59.19,
+   "liqPrice": 60.24,
+   "distanceToLiqPct": 1.774,
+   "outcome": {
+    "m15": {
+     "price": 59.35,
+     "adverseMovePct": 0.2703,
+     "worstPrice": 59.55,
+     "worstAdverseMovePct": 0.6082,
+     "minDistanceToLiqPct": 1.159,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T03:25:24.567Z"
+    },
+    "h1": {
+     "price": 59.08,
+     "adverseMovePct": -0.1858,
+     "worstPrice": 59.79,
+     "worstAdverseMovePct": 1.0137,
+     "minDistanceToLiqPct": 0.753,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T04:10:26.486Z"
+    },
+    "status": {
+     "status": "closed",
+     "liquidatedWithin1h": false,
+     "closedWithin1h": true,
+     "liquidation": null,
+     "evidence": "Vanished from the snapshots after 03:30 UTC with no liquidation on record.",
+     "resolvedAt": "2026-12-06T04:15:27.005Z"
+    }
+   }
+  },
+  {
+   "id": "radar-497c6b3ac021212b",
+   "source": "radar",
+   "ts": "2026-12-06T02:06:07.019Z",
+   "wallet": "HCTehFwiw95Ei4HtmXEbKj5FRmNfpMjvhfUUCiVKLy4D",
+   "symbol": "SOL",
+   "side": "long",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 2,
+   "critical": true,
+   "light": "red",
+   "markPrice": 58.69,
+   "liqPrice": 57.68,
+   "distanceToLiqPct": 1.721,
+   "outcome": {
+    "m15": {
+     "price": 58.9,
+     "adverseMovePct": -0.3578,
+     "worstPrice": 58.61,
+     "worstAdverseMovePct": 0.1363,
+     "minDistanceToLiqPct": 1.587,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T02:25:20.967Z"
+    },
+    "h1": {
+     "price": 59,
+     "adverseMovePct": -0.5282,
+     "worstPrice": 58.61,
+     "worstAdverseMovePct": 0.1363,
+     "minDistanceToLiqPct": 1.587,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T03:10:23.342Z"
+    },
+    "status": {
+     "status": "open",
+     "liquidatedWithin1h": false,
+     "closedWithin1h": false,
+     "liquidation": null,
+     "evidence": "Still in the watcher's snapshots 1 h after the alert.",
+     "resolvedAt": "2026-12-06T03:15:23.946Z"
+    }
+   }
+  },
+  {
+   "id": "radar-7aac520a2345d629",
+   "source": "radar",
+   "ts": "2026-12-06T01:55:49.313Z",
+   "wallet": "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo",
+   "symbol": "XPL",
+   "side": "long",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 5,
+   "critical": false,
+   "light": "red",
+   "markPrice": 0.02394,
+   "liqPrice": 0.02277,
+   "distanceToLiqPct": 4.887,
+   "outcome": {
+    "m15": {
+     "price": 0.02416,
+     "adverseMovePct": -0.919,
+     "worstPrice": 0.0239,
+     "worstAdverseMovePct": 0.1671,
+     "minDistanceToLiqPct": 4.728,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T02:15:20.426Z"
+    },
+    "h1": {
+     "price": 0.02429,
+     "adverseMovePct": -1.462,
+     "worstPrice": 0.0239,
+     "worstAdverseMovePct": 0.1671,
+     "minDistanceToLiqPct": 4.728,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T03:00:22.274Z"
+    },
+    "status": {
+     "status": "open",
+     "liquidatedWithin1h": false,
+     "closedWithin1h": false,
+     "liquidation": null,
+     "evidence": "Still in the watcher's snapshots 1 h after the alert.",
+     "resolvedAt": "2026-12-06T03:05:22.819Z"
+    }
+   }
+  },
+  {
+   "id": "radar-b045ef449f317b9a",
+   "source": "radar",
+   "ts": "2026-12-06T00:27:49.310Z",
+   "wallet": "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo",
+   "symbol": "XPL",
+   "side": "long",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 5,
+   "critical": false,
+   "light": "red",
+   "markPrice": 0.02424,
+   "liqPrice": 0.02311,
+   "distanceToLiqPct": 4.662,
+   "outcome": {
+    "m15": {
+     "price": 0.02404,
+     "adverseMovePct": 0.8251,
+     "worstPrice": 0.02402,
+     "worstAdverseMovePct": 0.9076,
+     "minDistanceToLiqPct": 3.789,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T00:45:16.115Z"
+    },
+    "h1": {
+     "price": 0.02409,
+     "adverseMovePct": 0.6188,
+     "worstPrice": 0.02384,
+     "worstAdverseMovePct": 1.6502,
+     "minDistanceToLiqPct": 3.062,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T01:30:18.092Z"
+    },
+    "status": {
+     "status": "open",
+     "liquidatedWithin1h": false,
+     "closedWithin1h": false,
+     "liquidation": null,
+     "evidence": "Still in the watcher's snapshots 1 h after the alert.",
+     "resolvedAt": "2026-12-06T01:35:18.621Z"
+    }
+   }
+  },
+  {
+   "id": "radar-d3cde836ee98ea36",
+   "source": "radar",
+   "ts": "2026-12-05T23:27:48.429Z",
+   "wallet": "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo",
+   "symbol": "XPL",
+   "side": "long",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 5,
+   "critical": false,
+   "light": "red",
+   "markPrice": 0.02444,
+   "liqPrice": 0.02333,
+   "distanceToLiqPct": 4.542,
+   "outcome": {
+    "m15": {
+     "price": 0.02441,
+     "adverseMovePct": 0.1227,
+     "worstPrice": 0.02414,
+     "worstAdverseMovePct": 1.2275,
+     "minDistanceToLiqPct": 3.355,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-05T23:45:11.054Z"
+    },
+    "h1": {
+     "price": 0.02427,
+     "adverseMovePct": 0.6956,
+     "worstPrice": 0.02414,
+     "worstAdverseMovePct": 1.2275,
+     "minDistanceToLiqPct": 3.355,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-06T00:30:14.616Z"
+    },
+    "status": {
+     "status": "open",
+     "liquidatedWithin1h": false,
+     "closedWithin1h": false,
+     "liquidation": null,
+     "evidence": "Still in the watcher's snapshots 1 h after the alert.",
+     "resolvedAt": "2026-12-06T00:35:15.283Z"
+    }
+   }
+  },
+  {
+   "id": "radar-f341441838cd50ee",
+   "source": "radar",
+   "ts": "2026-12-05T22:35:48.435Z",
+   "wallet": "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo",
+   "symbol": "SOL",
+   "side": "long",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 2,
+   "critical": true,
+   "light": "red",
+   "markPrice": 56.49,
+   "liqPrice": 55.4,
+   "distanceToLiqPct": 1.93,
+   "outcome": {
+    "m15": {
+     "price": 56.54,
+     "adverseMovePct": -0.0885,
+     "worstPrice": 56.47,
+     "worstAdverseMovePct": 0.0354,
+     "minDistanceToLiqPct": 1.895,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-05T22:55:09.094Z"
+    },
+    "h1": {
+     "price": 55.96,
+     "adverseMovePct": 0.9382,
+     "worstPrice": 55.88,
+     "worstAdverseMovePct": 1.0798,
+     "minDistanceToLiqPct": 0.859,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-05T23:40:10.565Z"
+    },
+    "status": {
+     "status": "liquidated",
+     "liquidatedWithin1h": true,
+     "closedWithin1h": false,
+     "liquidation": {
+      "at": "2026-12-05T22:59:24.000Z",
+      "price": 56.07000000000001,
+      "size": -1.49,
+      "positionClosed": true,
+      "signature": "5MbcZPasMtV543Sfbw7RxitSyRH4aGBjg89NVhZio7LaVEx7R5WtfhUAQGzViPgKLVMgmu6tdWsau6TZN9mVYWZY",
+      "evidence": "vanished+market-fill"
+     },
+     "evidence": "Vanished from the snapshots between 22:59 UTC and 23:01 UTC while a SOL liquidation fill printed.",
+     "resolvedAt": "2026-12-05T23:45:11.054Z"
+    }
+   }
+  },
+  {
+   "id": "radar-a1ef62a9d13478c7",
+   "source": "radar",
+   "ts": "2026-12-05T21:07:47.906Z",
+   "wallet": "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo",
+   "symbol": "SOL",
+   "side": "long",
+   "subaccount": 1,
+   "trigger": "distance",
+   "triggers": [
+    "distance"
+   ],
+   "level": 2,
+   "critical": true,
+   "light": "red",
+   "markPrice": 56.51,
+   "liqPrice": 55.4,
+   "distanceToLiqPct": 1.964,
+   "outcome": {
+    "m15": {
+     "price": 57.04,
+     "adverseMovePct": -0.9379,
+     "worstPrice": 56.47,
+     "worstAdverseMovePct": 0.0708,
+     "minDistanceToLiqPct": 1.895,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-05T22:22:38.348Z"
+    },
+    "h1": {
+     "price": 57.58,
+     "adverseMovePct": -1.8935,
+     "worstPrice": 56.47,
+     "worstAdverseMovePct": 0.0708,
+     "minDistanceToLiqPct": 1.895,
+     "priceSource": "candles",
+     "resolvedAt": "2026-12-05T22:22:38.348Z"
+    },
+    "status": {
+     "status": "open",
+     "liquidatedWithin1h": false,
+     "closedWithin1h": false,
+     "liquidation": null,
+     "evidence": "Still in the watcher's snapshots 1 h after the alert.",
+     "resolvedAt": "2026-12-05T22:22:38.348Z"
+    }
+   }
+  }
+ ]
+}

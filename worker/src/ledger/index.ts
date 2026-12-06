@@ -7,11 +7,13 @@
  *
  * Run:  npm run ledger            (loop)
  *       npm run ledger -- --once  (single pass)
- * Env:  PHOENIX_REST, LEDGER_EVERY_MS (default 300000), DATA_DIR (default ../data from worker/)
+ *       or as part of `npm start` (src/main.ts)
+ * Env:  PHOENIX_REST, LEDGER_EVERY_MS (default 300000), DATA_DIR (default <repo>/data)
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DATA_DIR, LEDGER_DIR, RAW_DIR } from "../paths.js";
 import { anchorNewEvents, anchorEnabled } from "./anchor.js";
 import { type Candle, PhoenixClient, candles1m, liquidationHistory, openPositionsNow } from "./phoenix.js";
 import {
@@ -30,11 +32,8 @@ import {
 import { readBotAlerts, readLiquidationFills, readPositionRows, readRecordedMarks, radarEvents } from "./sources.js";
 import type { LedgerEvent, LedgerFile } from "./types.js";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = resolve(process.env.DATA_DIR ?? join(here, "..", "..", "..", "data"));
-const RAW_DIR = join(DATA_DIR, "raw");
-const ALERTS = join(DATA_DIR, "ledger", "alerts.ndjson");
-const LEDGER = join(DATA_DIR, "ledger", "ledger.json");
+const ALERTS = join(LEDGER_DIR, "alerts.ndjson");
+export const LEDGER = join(LEDGER_DIR, "ledger.json");
 const EVERY_MS = Number(process.env.LEDGER_EVERY_MS ?? 5 * 60_000);
 const REST = process.env.PHOENIX_REST ?? "https://perp-api.phoenix.trade";
 /** Live open/closed check for untracked wallets only if we're this close to the 1 h mark. */
@@ -116,7 +115,10 @@ function intervals(list: Array<[number, number]>): Array<[number, number]> {
   return out;
 }
 
-async function cycle(): Promise<void> {
+/** Time of the last completed resolver pass (ms), for /health. */
+export let lastLedgerRunAt: number | null = null;
+
+export async function runLedgerCycle(): Promise<void> {
   const t0 = Date.now();
   const stored = loadLedger();
   const rows = await readPositionRows(RAW_DIR);
@@ -227,24 +229,46 @@ async function cycle(): Promise<void> {
       `radar ${all.filter((e) => e.source === "radar").length}), +${added} new, ${resolved} outcomes resolved, ` +
       `${pending} pending, ${client.requests} Phoenix requests so far${anchored} — ${((Date.now() - t0) / 1000).toFixed(1)}s`,
   );
+  lastLedgerRunAt = Date.now();
 }
 
-const once = process.argv.includes("--once");
 let stopping = false;
-process.on("SIGINT", () => {
-  stopping = true;
-  console.log("[ledger] stopping");
-  process.exit(0);
-});
+let wake: (() => void) | null = null;
 
-console.log(`[ledger] data ${DATA_DIR}; writing ${LEDGER}; every ${EVERY_MS / 1000}s${once ? " (once)" : ""}`);
-for (;;) {
-  try {
-    await cycle();
-  } catch (err) {
-    console.error("[ledger] cycle failed:", (err as Error).message);
-    if (once) process.exitCode = 1;
+/** Runs a pass every LEDGER_EVERY_MS until stopLedger(); a failed pass is logged and retried next time. */
+export async function startLedger(opts: { once?: boolean } = {}): Promise<void> {
+  stopping = false;
+  console.log(`[ledger] data ${DATA_DIR}; writing ${LEDGER}; every ${EVERY_MS / 1000}s${opts.once ? " (once)" : ""}`);
+  for (;;) {
+    try {
+      await runLedgerCycle();
+    } catch (err) {
+      console.error("[ledger] cycle failed:", (err as Error).message);
+      if (opts.once) process.exitCode = 1;
+    }
+    if (opts.once || stopping) return;
+    await new Promise<void>((r) => {
+      const t = setTimeout(r, EVERY_MS);
+      wake = () => {
+        clearTimeout(t);
+        r();
+      };
+    });
+    wake = null;
+    if (stopping) return;
   }
-  if (once || stopping) break;
-  await new Promise((r) => setTimeout(r, EVERY_MS));
+}
+
+export function stopLedger(): void {
+  stopping = true;
+  wake?.();
+}
+
+// `npm run ledger`: run on its own
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.on("SIGINT", () => {
+    console.log("[ledger] stopping");
+    process.exit(0);
+  });
+  void startLedger({ once: process.argv.includes("--once") });
 }

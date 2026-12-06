@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Aspis worker: Phoenix market recorder, book-walk engine and Telegram alerts",
   "scripts": {
+    "start": "tsx src/main.ts",
     "record": "tsx src/recorder.ts",
     "watch": "tsx src/watcher.ts",
     "probe": "tsx src/probe-traders.ts",
@@ -12,19 +13,20 @@
     "bot": "tsx src/bot/index.ts",
     "bot:selftest": "tsx src/bot/selftest.ts",
     "ledger": "tsx src/ledger/index.ts",
-    "ledger:selftest": "tsx src/ledger/selftest.ts"
+    "ledger:selftest": "tsx src/ledger/selftest.ts",
+    "ledger:seed": "tsx src/ledger/export-seed.ts"
   },
   "dependencies": {
     "@ellipsis-labs/rise": "^0.13.0",
     "@solana/web3.js": "^1.99.0",
     "dotenv": "^16.6.1",
     "grammy": "^1.48.0",
+    "tsx": "^4.19.2",
     "ws": "^8.18.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "@types/ws": "^8.5.13",
-    "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   },
   "engines": {

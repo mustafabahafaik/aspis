@@ -1,0 +1,132 @@
+/**
+ * Aspis worker — one process for production (Railway):
+ *   watcher (positions + liquidation fills) · ledger resolver · Telegram bot · HTTP server
+ *
+ * Each component runs in its own supervised loop: if one throws, it is logged and restarted
+ * with back-off; the others keep running. SIGTERM/SIGINT stop everything and save the bot state.
+ *
+ * Run:  npm start
+ * Env:  PORT (HTTP, default 8080), DATA_DIR, BOT_DISABLED=1, WATCHER_DISABLED=1, LEDGER_DISABLED=1,
+ *       plus each component's own variables (see .env.example).
+ * HTTP: GET /health, GET /ledger.json
+ */
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { BotService, PermanentBotError } from "./bot/service.js";
+import { LEDGER, lastLedgerRunAt, startLedger, stopLedger } from "./ledger/index.js";
+import { publicLedger } from "./ledger/public.js";
+import type { LedgerFile } from "./ledger/types.js";
+import { DATA_DIR, LEDGER_DIR, seedLedger, seedWatchlist, WATCHLIST } from "./paths.js";
+import { lastPositionsPollAt, startWatcher, stopWatcher } from "./watcher.js";
+
+const flag = (name: string) => ["1", "true", "yes"].includes((process.env[name] ?? "").trim().toLowerCase());
+const PORT = Number(process.env.PORT ?? 8080);
+const started = Date.now();
+let stopping = false;
+
+process.on("unhandledRejection", (err) => console.error("[main] unhandled rejection:", (err as Error)?.message ?? err));
+process.on("uncaughtException", (err) => console.error("[main] uncaught exception:", err?.message ?? err));
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Keep `run` alive: restart after a failure or an unexpected return, backing off up to 5 min. */
+async function supervise(name: string, run: () => Promise<void>, opts: { minBackoffMs?: number } = {}): Promise<void> {
+  let backoff = opts.minBackoffMs ?? 5_000;
+  for (;;) {
+    const t0 = Date.now();
+    try {
+      await run();
+      if (stopping) return;
+      console.error(`[main] ${name} stopped unexpectedly; restarting in ${backoff / 1000}s`);
+    } catch (err) {
+      if (stopping) return;
+      if (err instanceof PermanentBotError) {
+        console.error(`[main] ${name} disabled: ${err.message}`);
+        return;
+      }
+      console.error(`[main] ${name} crashed: ${(err as Error)?.message ?? err}; restarting in ${backoff / 1000}s`);
+    }
+    if (Date.now() - t0 > 10 * 60_000) backoff = opts.minBackoffMs ?? 5_000; // it ran fine for a while
+    await sleep(backoff);
+    if (stopping) return;
+    backoff = Math.min(backoff * 2, 5 * 60_000);
+  }
+}
+
+// ---------- components ----------
+console.log(`[main] data ${DATA_DIR}`);
+if (seedWatchlist()) console.log(`[main] seeded ${WATCHLIST} from worker/seed/watchlist.txt`);
+if (seedLedger()) console.log(`[main] seeded ${join(LEDGER_DIR, "ledger.json")} from worker/seed/ledger.json`);
+
+const bot = new BotService();
+const enabled = { watcher: !flag("WATCHER_DISABLED"), ledger: !flag("LEDGER_DISABLED"), bot: !flag("BOT_DISABLED") };
+const tasks: Promise<void>[] = [];
+if (enabled.watcher) tasks.push(supervise("watcher", startWatcher));
+else console.log("[main] watcher disabled (WATCHER_DISABLED)");
+if (enabled.ledger) tasks.push(supervise("ledger", () => startLedger()));
+else console.log("[main] ledger resolver disabled (LEDGER_DISABLED)");
+// 409 (another instance polling, e.g. during a redeploy) clears up by itself: retry from 30 s
+if (enabled.bot) tasks.push(supervise("bot", () => bot.run(), { minBackoffMs: 30_000 }));
+else console.log("[main] bot disabled (BOT_DISABLED)");
+
+// ---------- HTTP ----------
+const iso = (t: number | null) => (t ? new Date(t).toISOString() : null);
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", "http://localhost");
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, OPTIONS" };
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, cors).end();
+    return;
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res.writeHead(405, { ...cors, allow: "GET, HEAD, OPTIONS" }).end();
+    return;
+  }
+  const json = (status: number, body: unknown, headers: Record<string, string> = {}) => {
+    res.writeHead(status, { "content-type": "application/json; charset=utf-8", ...cors, ...headers });
+    res.end(req.method === "HEAD" ? undefined : JSON.stringify(body));
+  };
+
+  if (url.pathname === "/health") {
+    return json(200, {
+      ok: true,
+      uptimeSec: Math.round((Date.now() - started) / 1000),
+      lastPositionsPollAt: iso(lastPositionsPollAt),
+      lastLedgerRunAt: iso(lastLedgerRunAt),
+      botRunning: bot.running,
+      components: enabled,
+    }, { "cache-control": "no-store" });
+  }
+  if (url.pathname === "/ledger.json") {
+    try {
+      const raw = JSON.parse(await readFile(LEDGER, "utf8")) as LedgerFile;
+      return json(200, publicLedger(raw), { "cache-control": "public, max-age=30" });
+    } catch (err) {
+      const missing = (err as NodeJS.ErrnoException).code === "ENOENT";
+      return json(missing ? 404 : 500, { error: missing ? "ledger_not_generated" : "ledger_unreadable" }, { "cache-control": "no-store" });
+    }
+  }
+  if (url.pathname === "/") return json(200, { service: "aspis-worker", endpoints: ["/health", "/ledger.json"] });
+  return json(404, { error: "not_found" });
+});
+server.listen(PORT, () => console.log(`[main] http on :${PORT} (/health, /ledger.json)`));
+
+// ---------- shutdown ----------
+async function shutdown(signal: string) {
+  if (stopping) return;
+  stopping = true;
+  console.log(`[main] ${signal}: stopping`);
+  const force = setTimeout(() => process.exit(0), 15_000);
+  force.unref();
+  stopWatcher();
+  stopLedger();
+  await bot.stop().catch((err) => console.error("[main] bot stop:", (err as Error).message));
+  server.close();
+  await Promise.allSettled(tasks);
+  console.log("[main] stopped");
+  process.exit(0);
+}
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));

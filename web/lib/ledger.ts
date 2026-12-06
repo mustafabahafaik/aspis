@@ -70,6 +70,8 @@ export interface PublicLedger {
   method: string[];
   events: PublicLedgerEvent[];
   stats: LedgerStats;
+  /** Set by /api/ledger when the source is down and this is the last good copy. */
+  stale?: boolean;
 }
 
 // ---------- shaping (whitelist: anything not copied here never leaves the server) ----------

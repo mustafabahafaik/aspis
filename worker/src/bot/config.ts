@@ -1,15 +1,10 @@
 /**
  * Bot configuration from worker/.env (never logged).
  */
-import { config as loadEnv } from "dotenv";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
+import { BOT_DIR, LEDGER_DIR } from "../paths.js"; // also loads worker/.env
 
-const here = dirname(fileURLToPath(import.meta.url)); // worker/src/bot
-export const WORKER_DIR = resolve(here, "..", "..");
-const DATA_DIR = resolve(WORKER_DIR, "..", "data");
-
-loadEnv({ path: join(WORKER_DIR, ".env"), quiet: true });
+export { WORKER_DIR } from "../paths.js";
 
 export interface BotConfig {
   token: string;
@@ -41,8 +36,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
     apiBase: trimSlash(env.ASPIS_API_BASE ?? "http://localhost:3000"),
     publicWebUrl: trimSlash(env.PUBLIC_WEB_URL ?? "http://localhost:3000"),
     phoenixBase: trimSlash(env.PHOENIX_REST ?? "https://perp-api.phoenix.trade"),
-    statePath: resolve(env.BOT_STATE_PATH ?? join(DATA_DIR, "bot", "state.json")),
-    ledgerPath: resolve(env.BOT_LEDGER_PATH ?? join(DATA_DIR, "ledger", "alerts.ndjson")),
+    statePath: resolve(env.BOT_STATE_PATH ?? join(BOT_DIR, "state.json")),
+    ledgerPath: resolve(env.BOT_LEDGER_PATH ?? join(LEDGER_DIR, "alerts.ndjson")),
     apiGapMs: 3_000,
     cycleMs: 120_000,
     backoffMs: 30_000,

@@ -14,12 +14,12 @@
  *   BOOK_EVERY_MS=2000              orderbook snapshot throttle
  *   STATS_EVERY_MS=60000            REST all-markets stats poll interval (0 = off)
  *   PHOENIX_WS / PHOENIX_REST       endpoint overrides
- *   DATA_DIR                        output dir (default: <repo>/data/raw)
+ *   DATA_DIR                        data root (default: <repo>/data); output goes to <DATA_DIR>/raw
  */
 import WebSocket from "ws";
 import { createWriteStream, mkdirSync, type WriteStream } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { RAW_DIR } from "./paths.js";
 
 // ---------- config ----------
 const WS_URL = process.env.PHOENIX_WS ?? "wss://perp-api.phoenix.trade/v1/ws";
@@ -35,8 +35,7 @@ const STALE_AFTER_MS = 30_000; // no message for this long -> reconnect
 const MAX_BACKOFF_MS = 15_000;
 const SAMPLES_PER_BUCKET = 2; // print the first N raw messages of each bucket
 
-const here = dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = resolve(process.env.DATA_DIR ?? join(here, "..", "..", "data", "raw"));
+const DATA_DIR = RAW_DIR;
 
 // ---------- file writer (one append stream per bucket per UTC day) ----------
 const streams = new Map<string, WriteStream>();

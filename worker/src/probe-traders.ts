@@ -8,14 +8,12 @@
  * Raw API responses are saved to data/probe/<wallet>.json for inspection.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { DATA_DIR, RAW_DIR } from "./paths.js";
 
 const REST_URL = process.env.PHOENIX_REST ?? "https://perp-api.phoenix.trade";
 const TOP_N = Number(process.env.TOP_N ?? 30);
-const here = dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = resolve(join(here, "..", "..", "data"));
-const RAW_DIR = join(DATA_DIR, "raw");
+
 const PROBE_DIR = join(DATA_DIR, "probe");
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

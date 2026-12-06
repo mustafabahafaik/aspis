@@ -13,16 +13,24 @@ const MINUS = "−";
 
 type State =
   | { status: "loading" }
-  | { status: "error"; message: string; notYet: boolean }
+  | { status: "error"; message: string }
   | { status: "ready"; data: PublicLedger };
 
 type Filter = "all" | "red" | "liquidated";
 
+class LedgerError extends Error {}
+
 async function fetchLedger(signal: AbortSignal): Promise<PublicLedger> {
-  const res = await fetch(`${API_BASE}/api/ledger`, { cache: "no-store", signal });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/api/ledger`, { cache: "no-store", signal });
+  } catch (err) {
+    if ((err as Error).name === "AbortError") throw err;
+    throw new LedgerError("Network error. Check your connection and try again.");
+  }
   if (!res.ok) {
-    const err = new Error(res.status === 503 ? "not_yet" : `HTTP ${res.status}`);
-    throw err;
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new LedgerError(body?.message ?? "The ledger is temporarily unavailable. Try again in a minute.");
   }
   return (await res.json()) as PublicLedger;
 }
@@ -46,11 +54,7 @@ export function LedgerView() {
               ? s
               : {
                   status: "error",
-                  notYet: err.message === "not_yet",
-                  message:
-                    err.message === "not_yet"
-                      ? "The ledger hasn't been generated yet. It fills in as alerts happen."
-                      : "Couldn't load the ledger. Try again in a moment.",
+                  message: err instanceof LedgerError ? err.message : "Couldn't load the ledger. Try again in a moment.",
                 },
           );
         },
@@ -77,7 +81,7 @@ export function LedgerView() {
   if (state.status === "error") {
     return (
       <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/60 p-6 text-center">
-        <AlertIcon size={20} className={`mx-auto ${state.notYet ? "text-slate-400" : "text-red-300"}`} />
+        <AlertIcon size={20} className="mx-auto text-slate-400" />
         <p className="mt-3 text-[15px] text-slate-300">{state.message}</p>
       </div>
     );
@@ -95,6 +99,11 @@ export function LedgerView() {
       <p className="mt-2 text-xs text-slate-500">
         Updated {timeLabel(data.generatedAt)} · resolver runs every 5 minutes
       </p>
+      {data.stale && (
+        <p role="status" className="mt-2 rounded-lg border border-amber-400/30 px-3 py-2 text-xs text-amber-200">
+          The ledger source is temporarily unreachable; showing the last copy we have.
+        </p>
+      )}
       <Stats data={data} />
 
       <div role="group" aria-label="Filter events" className="mt-6 flex gap-2">

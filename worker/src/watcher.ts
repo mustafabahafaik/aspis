@@ -13,14 +13,15 @@
  *     (/v1/trades/<symbol>/fills) and appends new fills whose instructionType
  *     mentions liquidation to data/raw/<UTC-date>/liquidations.ndjson.
  *
- * Run:  npm run watch
- * Env:  SYMBOLS=SOL,BTC,ETH,NVDA,TSLA  POS_EVERY_MS=120000  FILLS_EVERY_MS=30000
+ * Run:  npm run watch   (or as part of `npm start`, see src/main.ts)
+ * Env:  SYMBOLS=SOL,BTC,ETH,NVDA,TSLA  POS_EVERY_MS=120000  FILLS_EVERY_MS=30000  DATA_DIR
  *
- * data/watchlist.txt: one wallet per line, optional ",<traderPdaIndex>".
+ * <DATA_DIR>/watchlist.txt: one wallet per line, optional ",<traderPdaIndex>".
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { RAW_DIR, WATCHLIST, seedWatchlist } from "./paths.js";
 
 const REST_URL = process.env.PHOENIX_REST ?? "https://perp-api.phoenix.trade";
 const SYMBOLS = (process.env.SYMBOLS ?? "SOL,BTC,ETH,NVDA,TSLA").split(",").map((s) => s.trim()).filter(Boolean);
@@ -29,12 +30,23 @@ const FILLS_EVERY_MS = Number(process.env.FILLS_EVERY_MS ?? 30_000);
 const GAP_MS = 2_000; // spacing between requests (Phoenix rate-limits bursts)
 const NEAR_LIQ_PCT = 5; // print a warning when a position is within this % of liquidation
 
-const here = dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = resolve(join(here, "..", "..", "data"));
-const RAW_DIR = join(DATA_DIR, "raw");
-const WATCHLIST = join(DATA_DIR, "watchlist.txt");
+let stopping = false;
+const sleepers = new Set<() => void>();
+/** Interruptible by stopWatcher(), so shutdown doesn't wait out a 2-minute pause. */
+const sleep = (ms: number) =>
+  new Promise<void>((r) => {
+    if (stopping) return r();
+    const done = () => {
+      clearTimeout(t);
+      sleepers.delete(done);
+      r();
+    };
+    const t = setTimeout(done, ms);
+    sleepers.add(done);
+  });
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Time of the last completed positions poll (ms), for /health. */
+export let lastPositionsPollAt: number | null = null;
 const utcDay = () => new Date().toISOString().slice(0, 10);
 
 function append(bucket: string, obj: unknown): void {
@@ -104,6 +116,7 @@ async function pollPositions(): Promise<void> {
   await sleep(GAP_MS);
   let rows = 0;
   for (const { wallet, pda } of list) {
+    if (stopping) return;
     try {
       const q = pda !== undefined ? `?traderPdaIndex=${pda}` : "";
       const r = await getJson(`/v1/trader/state/${encodeURIComponent(wallet)}${q}`);
@@ -165,6 +178,7 @@ async function pollPositions(): Promise<void> {
     }
     await sleep(GAP_MS);
   }
+  lastPositionsPollAt = Date.now();
   console.log(`[pos] ${new Date().toISOString()} ${list.length} wallets, ${rows} positions recorded`);
 }
 
@@ -199,8 +213,8 @@ async function pollFills(): Promise<void> {
 }
 
 // ---------- loops (sequential, so requests never overlap) ----------
-async function loop(name: string, fn: () => Promise<void>, every: number): Promise<never> {
-  for (;;) {
+async function loop(name: string, fn: () => Promise<void>, every: number): Promise<void> {
+  while (!stopping) {
     const t0 = Date.now();
     try {
       await fn();
@@ -211,12 +225,33 @@ async function loop(name: string, fn: () => Promise<void>, every: number): Promi
   }
 }
 
-setInterval(() => console.log(`[liq] ${new Date().toISOString()} fills checked so far: ${fillsChecked}`), 300_000).unref();
+/** Starts both polling loops; resolves when they have stopped (after stopWatcher()). */
+export async function startWatcher(): Promise<void> {
+  stopping = false;
+  if (seedWatchlist()) console.log(`[watcher] seeded ${WATCHLIST} from worker/seed/watchlist.txt`);
+  const stats = setInterval(() => console.log(`[liq] ${new Date().toISOString()} fills checked so far: ${fillsChecked}`), 300_000);
+  stats.unref();
+  console.log(`[watcher] watchlist: ${WATCHLIST}`);
+  console.log(`[watcher] positions every ${POS_EVERY_MS / 1000}s, liquidation fills for ${SYMBOLS.join(",")} every ${FILLS_EVERY_MS / 1000}s`);
+  try {
+    await Promise.all([
+      loop("pos", pollPositions, POS_EVERY_MS),
+      (async () => {
+        await sleep(5_000); // offset the two loops a little
+        await loop("liq", pollFills, FILLS_EVERY_MS);
+      })(),
+    ]);
+  } finally {
+    clearInterval(stats);
+  }
+}
 
-console.log(`[watcher] watchlist: ${WATCHLIST}`);
-console.log(`[watcher] positions every ${POS_EVERY_MS / 1000}s, liquidation fills for ${SYMBOLS.join(",")} every ${FILLS_EVERY_MS / 1000}s`);
-void loop("pos", pollPositions, POS_EVERY_MS);
-void (async () => {
-  await sleep(5_000); // offset the two loops a little
-  await loop("liq", pollFills, FILLS_EVERY_MS);
-})();
+export function stopWatcher(): void {
+  stopping = true;
+  for (const wake of [...sleepers]) wake();
+}
+
+// `npm run watch`: run on its own
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  void startWatcher();
+}

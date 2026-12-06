@@ -31,6 +31,18 @@ npm run record
 
 Raw Phoenix WebSocket messages are written to `data/raw/<UTC-date>/<channel>.ndjson` (git-ignored).
 
+## Worker in one process (production)
+
+```bash
+cd worker
+npm start                     # watcher + ledger resolver + Telegram bot + HTTP (/health, /ledger.json)
+BOT_DISABLED=1 npm start      # same without the bot (also WATCHER_DISABLED=1, LEDGER_DISABLED=1)
+```
+
+Every component reads its data from `DATA_DIR` (default: the repo's `data/`): `watchlist.txt`, `raw/`, `ledger/`, `bot/`. On an empty data directory, `npm start` seeds `watchlist.txt` and `ledger/ledger.json` from `worker/seed/`. If one component crashes, it is logged and restarted with back-off while the others keep running. The separate scripts (`npm run watch`, `npm run ledger`, `npm run bot`, `npm run record`) still work on their own.
+
+Deployment (Vercel + Railway): see [DEPLOY.md](DEPLOY.md).
+
 ## Telegram bot
 
 Position alerts on Telegram. The bot takes every number from the web app's `/api/positions`, so the web app must be running.

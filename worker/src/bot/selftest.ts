@@ -311,8 +311,9 @@ async function main() {
     await say(app, USER, `/watch ${W}`);
     const m = last();
     assert.match(m.text, /Watching this wallet/);
-    assert.match(m.text, /SOL<\/b> long · \$[\d.]+K · [\d.]+% to liquidation/);
-    assert.match(m.text, /shield \$[\d.]+M vs burst \$[\d.]+K \([\d.]+×\) · pays \$[\d.]+\/day/);
+    // live wallet: side, size and funding direction change as the trader trades
+    assert.match(m.text, /SOL<\/b> (long|short) · \$[\d.]+[KM]? · [\d.]+% to liquidation/);
+    assert.match(m.text, /shield \$[\d.]+[KM]? vs burst \$[\d.]+[KM]? \([\d.]+×\) · (pays|earns) \$[\d.]+\/day/);
     assert.deepEqual(m.buttons.map((b) => b.split(" -> ")[0]), ["Open in Aspis", "Open in Solflare"]);
     if (SAMPLES) console.log("\n" + m.text + "\n");
     const sub = store.chat(USER).wallets[W];

@@ -1,0 +1,10 @@
+# Wallets Aspis watches (one per line, optional ",traderPdaIndex"). Public on-chain addresses.
+73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo,0
+3ctHNWw9NtU2Vwnx2fAhLpcgHHqjEV4nY9BQvxSrtuFr,0
+J7cQBzPGC68ePJj2NCS6uQdg5t9yLmQp4zvNmsCZNbrH,0
+Gotk7LFnfYmSpEUei9MD5Yoi6tpnSA5F3vqhvN8QKGZ3,0
+HpbhYSCXKZCnZbpiDj57KjBNkdkWtuqinuozXaKV4WDe,0
+6VXbmCWzQDMv9CB7jGZzXdXb8bXEy3wtCWnqnnUbnGsn,0
+DLwkVqaTFqsWFqA3m2ptuMFibTcyx54AzKuF2P1gGcr7,0
+DEarTsyqm3bEw1qfWVbdfkVXHPoLr5fzZf1D5rnJnjSx,0
+HCTehFwiw95Ei4HtmXEbKj5FRmNfpMjvhfUUCiVKLy4D,0
