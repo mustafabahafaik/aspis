@@ -57,6 +57,7 @@ export function KnightBackdrop({ variant }: { variant: "hero" | "blurred" }) {
       )}
       <div className="vhs-lift absolute inset-0" />
       <div className="vhs-tint absolute inset-0" />
+      {hero && <div className="vhs-haze absolute inset-0" />}
       {/* Readability scrims: right text column on desktop, lower half on mobile, plus top and bottom edges. */}
       <div className="absolute inset-0 max-md:hidden bg-[linear-gradient(to_right,transparent_46%,rgb(35_43_58/0.55)_60%,rgb(35_43_58/0.8)_72%,rgb(35_43_58/0.82)_100%)]" />
       <div className="absolute inset-0 md:hidden bg-[linear-gradient(to_top,rgb(35_43_58/0.9)_12%,rgb(35_43_58/0.78)_45%,transparent_75%)]" />

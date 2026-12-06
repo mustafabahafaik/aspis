@@ -11,7 +11,7 @@ export const viewport: Viewport = { themeColor: "#232b3a", colorScheme: "dark" }
 export default function Home() {
   const hero = heroImage();
   return (
-    <main className="knight relative isolate h-svh min-h-[600px] w-full overflow-hidden bg-night font-ui text-petal">
+    <main className="knight knight-hero relative isolate h-svh min-h-[600px] w-full overflow-hidden bg-night font-ui text-petal">
       <KnightBackdrop variant="hero" />
       <Flowers />
       <div aria-hidden className="vhs-scanlines pointer-events-none absolute inset-0" />
@@ -23,8 +23,8 @@ export default function Home() {
         <h1 className="font-display text-[clamp(48px,7vw,104px)] italic leading-[0.92] tracking-[-0.01em] text-petal">
           Know your shield.
         </h1>
-        <p className="mt-5 max-w-[22rem] text-balance text-[17px] leading-snug text-petal/90 md:text-[18px]">
-          Liquidation risk for Phoenix perps, in dollars.
+        <p className="mt-5 max-w-[24rem] text-balance text-[17px] leading-snug text-petal/90 md:text-[18px]">
+          Liquidation risk for Phoenix perps,<br className="max-md:hidden" /> in dollars.
         </p>
         <Link
           href="/start"

@@ -22,6 +22,8 @@ export default async function OpenGraphImage() {
   const aspect = heroImage()?.aspect ?? 1.5;
   const font = await displayFont();
   const photoWidth = Math.round(size.height * aspect);
+  // Same rule as the landing: slide left so the face (ends at 75% of the mirrored photo) clears the text at x=700.
+  const photoLeft = Math.min(0, Math.round(700 - 40 - photoWidth * 0.75));
 
   return new ImageResponse(
     (
@@ -42,16 +44,16 @@ export default async function OpenGraphImage() {
             alt=""
             width={photoWidth}
             height={size.height}
-            style={{ position: "absolute", left: 0, top: 0, objectFit: "cover", transform: "scaleX(-1)" }}
+            style={{ position: "absolute", left: photoLeft, top: 0, objectFit: "cover", transform: "scaleX(-1)" }}
           />
         )}
         {/* The landing's grade, approximated with flat layers: lifted blacks, lilac cast, scanlines, text scrim. */}
-        <div style={{ position: "absolute", inset: 0, display: "flex", background: "rgba(52, 64, 90, 0.38)" }} />
-        <div style={{ position: "absolute", inset: 0, display: "flex", background: "rgba(141, 143, 208, 0.14)" }} />
+        <div style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", display: "flex", background: "rgba(108, 104, 150, 0.3)" }} />
+        <div style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", display: "flex", background: "rgba(52, 64, 90, 0.3)" }} />
         <div
           style={{
             position: "absolute",
-            inset: 0,
+            top: 0, left: 0, width: "100%", height: "100%",
             display: "flex",
             background: "repeating-linear-gradient(180deg, rgba(10,12,20,0.16) 0px, rgba(10,12,20,0.16) 1px, transparent 1px, transparent 3px)",
           }}
@@ -59,9 +61,9 @@ export default async function OpenGraphImage() {
         <div
           style={{
             position: "absolute",
-            inset: 0,
+            top: 0, left: 0, width: "100%", height: "100%",
             display: "flex",
-            background: "linear-gradient(90deg, rgba(35,43,58,0) 40%, rgba(35,43,58,0.75) 58%, rgba(35,43,58,0.9) 100%)",
+            background: "linear-gradient(90deg, rgba(35,43,58,0) 38%, rgba(35,43,58,0.8) 56%, rgba(35,43,58,0.96) 72%, #232b3a 100%)",
           }}
         />
 
@@ -93,8 +95,9 @@ export default async function OpenGraphImage() {
             <span>Know your</span>
             <span>shield.</span>
           </div>
-          <div style={{ marginTop: 28, fontSize: 30, opacity: 0.9, lineHeight: 1.3 }}>
-            Liquidation risk for Phoenix perps, in dollars.
+          <div style={{ marginTop: 28, fontSize: 30, opacity: 0.9, lineHeight: 1.3, display: "flex", flexDirection: "column" }}>
+            <span>Liquidation risk for Phoenix perps,</span>
+            <span>in dollars.</span>
           </div>
         </div>
       </div>

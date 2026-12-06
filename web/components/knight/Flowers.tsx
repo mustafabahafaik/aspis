@@ -30,7 +30,7 @@ function rng(seed: number) {
 
 type Tier = "far" | "mid" | "near";
 const TIERS: Record<Tier, { head: [number, number]; stem: [number, number]; y: [number, number]; blur: number; alpha: number }> = {
-  far: { head: [7, 10], stem: [8, 18], y: [5, 12], blur: 0, alpha: 0.7 },
+  far: { head: [7, 10], stem: [8, 18], y: [5, 12], blur: 0.4, alpha: 0.62 },
   mid: { head: [11, 15], stem: [14, 30], y: [1, 6], blur: 0, alpha: 0.9 },
   near: { head: [18, 22], stem: [30, 54], y: [-4, 0], blur: 1.2, alpha: 1 },
 };
@@ -100,7 +100,7 @@ function FlowerSvg({ f }: { f: Flower }) {
       <path
         d={`M${base} ${h} Q${base + f.lean * 0.15} ${h - f.stem * 0.55} ${hx} ${hy + f.head * 0.2}`}
         fill="none"
-        stroke="rgb(143 179 154 / 0.5)"
+        stroke={`rgb(143 179 154 / ${f.head < 11 ? 0.28 : 0.5})`}
         strokeWidth={f.head > 16 ? 1.5 : 1}
         strokeLinecap="round"
       />
