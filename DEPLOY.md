@@ -5,7 +5,7 @@ Two pieces, two hosts:
 | Piece | Host | What runs there |
 |---|---|---|
 | `web/` (Next.js) | **Vercel** | The website and its API (`/api/positions`, `/api/ledger`) |
-| `worker/` | **Railway** | One Node process: watcher + ledger resolver + Telegram bot, plus a small HTTP server (`/health`, `/ledger.json`) |
+| `worker/` | **Railway** | One Node process: watcher + ledger resolver + Telegram bot, plus a small HTTP server (`/health`, `/ledger.json`, `/stats.json`) |
 
 The recorder (`npm run record`) stays on your own computer; it writes too much data for a small server.
 
@@ -74,7 +74,7 @@ Before you start:
    [main] seeded /data/ledger/ledger.json from worker/seed/ledger.json
    [watcher] watchlist: /data/watchlist.txt
    [ledger] … events (telegram …, radar …)
-   [main] http on :8080 (/health, /ledger.json)
+   [main] http on :8080 (/health, /ledger.json, /stats.json)
    [bot] @YourBot is up (long polling).
    ```
 
@@ -94,6 +94,8 @@ Before you start:
    | Key | Value |
    |---|---|
    | `LEDGER_SOURCE` | `<Railway URL>/ledger.json`, e.g. `https://aspis-worker-production.up.railway.app/ledger.json` |
+   | `STATS_SOURCE` | `<Railway URL>/stats.json` (powers the "Watching N wallets for M Telegram users" footer; hidden if unset) |
+   | `SOLANA_RPC_URL` | optional, default `https://api.mainnet-beta.solana.com`. Used to simulate reduce orders; a dedicated RPC (Helius, Triton, QuickNode) is more reliable from Vercel |
 
 3. Go to **Deployments**, click the **⋯** menu on the latest deployment → **Redeploy** → **Redeploy**. Environment variables only apply to new deployments.
 4. Open `<Vercel URL>/ledger`. You should see the events and stats.

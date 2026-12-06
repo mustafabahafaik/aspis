@@ -8,7 +8,7 @@
  * Run:  npm start
  * Env:  PORT (HTTP, default 8080), DATA_DIR, BOT_DISABLED=1, WATCHER_DISABLED=1, LEDGER_DISABLED=1,
  *       plus each component's own variables (see .env.example).
- * HTTP: GET /health, GET /ledger.json
+ * HTTP: GET /health, GET /ledger.json, GET /stats.json (aggregate usage counts only)
  */
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -108,10 +108,19 @@ const server = createServer(async (req, res) => {
       return json(missing ? 404 : 500, { error: missing ? "ledger_not_generated" : "ledger_unreadable" }, { "cache-control": "no-store" });
     }
   }
-  if (url.pathname === "/") return json(200, { service: "aspis-worker", endpoints: ["/health", "/ledger.json"] });
+  if (url.pathname === "/stats.json") {
+    try {
+      const u = bot.usage();
+      return json(200, { generatedAt: new Date().toISOString(), ...u }, { "cache-control": "public, max-age=60" });
+    } catch (err) {
+      console.error("[main] stats:", (err as Error).message);
+      return json(500, { error: "stats_unavailable" }, { "cache-control": "no-store" });
+    }
+  }
+  if (url.pathname === "/") return json(200, { service: "aspis-worker", endpoints: ["/health", "/ledger.json", "/stats.json"] });
   return json(404, { error: "not_found" });
 });
-server.listen(PORT, () => console.log(`[main] http on :${PORT} (/health, /ledger.json)`));
+server.listen(PORT, () => console.log(`[main] http on :${PORT} (/health, /ledger.json, /stats.json)`));
 
 // ---------- shutdown ----------
 async function shutdown(signal: string) {

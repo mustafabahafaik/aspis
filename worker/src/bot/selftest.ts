@@ -24,7 +24,7 @@ import {
   posKey,
   type AlertEvent,
 } from "./rules.js";
-import { Store, type Rule, type Subscription } from "./store.js";
+import { Store, usageStats, type Rule, type Subscription } from "./store.js";
 
 const W = "73aU1AAWtCQ1gR8uSCqqfjFPDkkFS7FbiC9SvACmewZo";
 const W2 = "J7cQBzPGC68ePJj2NCS6uQdg5t9yLmQp4zvNmsCZNbrH";
@@ -371,6 +371,28 @@ async function main() {
     assert.match(last().text, /Your rule \(written 2026-12-06\)/);
     if (SAMPLES) console.log("\n" + last().text + "\n");
     assert.equal(existsSync(cfg.ledgerPath), false);
+  });
+
+  await test("/stats is admin-only; usage counts are aggregates without ids", async () => {
+    await say(app, USER, "/stats");
+    assert.match(last().text, /Admin commands are disabled/);
+    const adminApp = makeBot({ ...cfg, adminChatId: ADMIN }, store);
+    await say(adminApp, ADMIN, "/stats");
+    const t = last().text;
+    assert.match(t, /Chats that started the bot: 2/);
+    assert.match(t, /Chats watching ≥1 wallet: 1/);
+    assert.match(t, /Watched wallets: 2/);
+    assert.match(t, /Alerts sent: 0 all time, 0 in the last 24 h/);
+    assert.match(t, /\/watch \d+/);
+    const u = usageStats(store.state);
+    const pub = JSON.stringify(u);
+    assert.ok(!pub.includes(String(USER)) && !pub.includes(String(ADMIN)) && !pub.includes(W), "no ids or wallets in aggregates");
+    store.recordAlerts(3);
+    assert.equal(usageStats(store.state).alertsSentTotal, 3);
+    assert.equal(usageStats(store.state).alertsSent24h, 3);
+    assert.equal(usageStats(store.state, Date.now() + 25 * 3600_000).alertsSent24h, 0);
+    store.state.usage!.alertsTotal = 0;
+    store.state.usage!.alertTimes = [];
   });
 
   await test("restart keeps watched wallets and rules", async () => {

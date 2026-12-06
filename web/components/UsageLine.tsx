@@ -1,0 +1,25 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
+
+/** "Watching N wallets for M Telegram users", or nothing at all if the numbers aren't available. */
+export function UsageLine() {
+  const [s, setS] = useState<{ watchedWallets: number; telegramUsers: number } | null>(null);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetch(`${API_BASE}/api/stats`, { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && typeof d.watchedWallets === "number" && setS(d))
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, []);
+  if (!s || s.watchedWallets === 0 || s.telegramUsers === 0) return null;
+  const plural = (n: number, w: string) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
+  return (
+    <p className="text-xs text-slate-500">
+      Watching {plural(s.watchedWallets, "wallet")} for {plural(s.telegramUsers, "Telegram user")}
+    </p>
+  );
+}

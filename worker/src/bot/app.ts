@@ -19,11 +19,13 @@ import {
   posKey,
   type AlertEvent,
 } from "./rules.js";
-import { utcDay, type ChatState, type Store, type Subscription } from "./store.js";
+import { usageStats, utcDay, type ChatState, type Store, type Subscription } from "./store.js";
 
 export const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 /** Give up telling liquidated from closed after this long; drop the position silently. */
 const GONE_GIVE_UP_MS = 30 * 60 * 1000;
+
+const KNOWN_COMMANDS = new Set(["start", "help", "whoami", "watch", "unwatch", "list", "status", "rule", "simulate", "stats"]);
 
 export const PUBLIC_COMMANDS = [
   { command: "watch", description: "Watch a wallet: /watch <wallet>" },
@@ -178,6 +180,7 @@ export class AspisBot {
       return "failed";
     }
     appendLedger(this.cfg.ledgerPath, ledger);
+    this.store.recordAlerts(1, now);
     return "sent";
   }
 
@@ -193,6 +196,7 @@ export class AspisBot {
       );
       if (!ok) continue;
       for (const d of chat.digest) appendLedger(this.cfg.ledgerPath, d.ledger);
+      this.store.recordAlerts(chat.digest.length, now);
       chat.digest = [];
       chat.lastDigestAt = now;
       this.store.save();
@@ -302,6 +306,21 @@ export class AspisBot {
 
   private registerCommands(): void {
     const b = this.bot;
+    // usage counters: which known command was used, and which chats ever used the bot
+    b.use(async (ctx, next) => {
+      const text = ctx.message?.text ?? "";
+      const cmd = text.startsWith("/") ? text.slice(1).split(/[\s@]/)[0].toLowerCase() : "";
+      if (ctx.chat && KNOWN_COMMANDS.has(cmd)) {
+        this.store.recordCommand(cmd);
+        this.store.recordChat(ctx.chat.id);
+        try {
+          this.store.save();
+        } catch (err) {
+          log("could not save usage:", (err as Error).message);
+        }
+      }
+      await next();
+    });
     b.command("start", (ctx) => ctx.reply(START, { parse_mode: "HTML" }));
     b.command("help", (ctx) => ctx.reply(HELP, { parse_mode: "HTML" }));
     b.command("whoami", (ctx) =>
@@ -317,6 +336,7 @@ export class AspisBot {
     b.command("status", (ctx) => this.cmdStatus(ctx));
     b.command("rule", (ctx) => this.cmdRule(ctx));
     b.command("simulate", (ctx) => this.cmdSimulate(ctx));
+    b.command("stats", (ctx) => this.cmdStats(ctx));
   }
 
   private arg(ctx: Context): string {
@@ -467,6 +487,30 @@ export class AspisBot {
     await ctx.reply(
       `Saved. When a watched position gets within ${pct}% of liquidation, the alert will quote:\n"${esc(text)}"` +
         (inside.length ? `\n\nAlready inside ${pct}%: ${esc(inside.join(", "))}.` : ""),
+      { parse_mode: "HTML" },
+    );
+  }
+
+  async cmdStats(ctx: Context): Promise<void> {
+    const chatId = ctx.chat!.id;
+    if (!this.isAdmin(chatId)) {
+      await ctx.reply(this.cfg.adminChatId === null ? "Admin commands are disabled (no ADMIN_CHAT_ID set)." : "This command is for the bot admin only.");
+      return;
+    }
+    const s = usageStats(this.store.state);
+    const cmds = Object.entries(s.commands24h)
+      .sort((a, b) => b[1] - a[1])
+      .map(([c, n]) => `/${c} ${n}`)
+      .join(", ");
+    await ctx.reply(
+      [
+        "<b>Aspis usage</b>",
+        `Chats that started the bot: ${s.chatsStarted}`,
+        `Chats watching ≥1 wallet: ${s.chatsWatching}`,
+        `Watched wallets: ${s.watchedWallets}`,
+        `Alerts sent: ${s.alertsSentTotal} all time, ${s.alertsSent24h} in the last 24 h`,
+        `Commands in the last 24 h: ${s.commands24hTotal}${cmds ? ` (${esc(cmds)})` : ""}`,
+      ].join("\n"),
       { parse_mode: "HTML" },
     );
   }

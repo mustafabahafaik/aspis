@@ -65,9 +65,52 @@ export interface ChatState {
   lastDigestAt: number;
 }
 
+/** Usage counters. Chat ids stay in this private file; only aggregates are ever published. */
+export interface Usage {
+  /** Chats that ever started (or otherwise used) the bot. */
+  startedChats: string[];
+  alertsTotal: number;
+  /** When alerts were delivered, kept for 24 h. */
+  alertTimes: number[];
+  /** Commands used, kept for 24 h. */
+  commands: Array<{ at: number; cmd: string }>;
+}
+
 export interface BotState {
   version: 1;
   chats: Record<string, ChatState>;
+  usage?: Usage;
+}
+
+/** Aggregate numbers only: no ids, no wallets, no chat data. */
+export interface UsageStats {
+  chatsStarted: number;
+  chatsWatching: number;
+  watchedWallets: number;
+  alertsSentTotal: number;
+  alertsSent24h: number;
+  commands24h: Record<string, number>;
+  commands24hTotal: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function usageStats(state: BotState, now = Date.now()): UsageStats {
+  const u = state.usage;
+  const chats = Object.values(state.chats);
+  const watching = chats.filter((c) => Object.keys(c.wallets).length > 0);
+  const started = new Set([...(u?.startedChats ?? []), ...watching.map((c) => c.chatId)]);
+  const commands24h: Record<string, number> = {};
+  for (const c of u?.commands ?? []) if (now - c.at <= DAY_MS) commands24h[c.cmd] = (commands24h[c.cmd] ?? 0) + 1;
+  return {
+    chatsStarted: started.size,
+    chatsWatching: watching.length,
+    watchedWallets: new Set(watching.flatMap((c) => Object.keys(c.wallets))).size,
+    alertsSentTotal: u?.alertsTotal ?? 0,
+    alertsSent24h: (u?.alertTimes ?? []).filter((t) => now - t <= DAY_MS).length,
+    commands24h,
+    commands24hTotal: Object.values(commands24h).reduce((a, b) => a + b, 0),
+  };
 }
 
 export const utcDay = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
@@ -123,6 +166,30 @@ export class Store {
       this.state.chats[id] = c;
     }
     return c;
+  }
+
+  usage(): Usage {
+    const u = (this.state.usage ??= { startedChats: [], alertsTotal: 0, alertTimes: [], commands: [] });
+    const cutoff = Date.now() - DAY_MS;
+    if (u.alertTimes.length && u.alertTimes[0] < cutoff) u.alertTimes = u.alertTimes.filter((t) => t >= cutoff);
+    if (u.commands.length && u.commands[0].at < cutoff) u.commands = u.commands.filter((c) => c.at >= cutoff);
+    return u;
+  }
+
+  recordChat(chatId: string | number): void {
+    const u = this.usage();
+    const id = String(chatId);
+    if (!u.startedChats.includes(id)) u.startedChats.push(id);
+  }
+
+  recordCommand(cmd: string, at = Date.now()): void {
+    this.usage().commands.push({ at, cmd });
+  }
+
+  recordAlerts(n: number, at = Date.now()): void {
+    const u = this.usage();
+    u.alertsTotal += n;
+    for (let i = 0; i < n; i++) u.alertTimes.push(at);
   }
 
   /** Every wallet watched by at least one chat, with the chats watching it. */

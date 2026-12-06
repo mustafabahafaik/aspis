@@ -5,7 +5,7 @@
 import { GrammyError } from "grammy";
 import { AspisBot, PUBLIC_COMMANDS } from "./app.js";
 import { loadConfig } from "./config.js";
-import { Store } from "./store.js";
+import { Store, usageStats, type UsageStats } from "./store.js";
 
 /** Errors that restarting can't fix (missing or rejected token). */
 export class PermanentBotError extends Error {}
@@ -57,6 +57,11 @@ export class BotService {
       app.stop();
       this.save();
     }
+  }
+
+  /** Aggregate usage numbers: from the running bot, else from the state file on disk. */
+  usage(): UsageStats {
+    return usageStats((this.store ?? new Store(loadConfig().statePath).load()).state);
   }
 
   save(): void {

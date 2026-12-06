@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { AspisPosition, Light } from "@/types/aspis";
 import { amount, pct, price, usdCompact, usdExact } from "@/lib/format";
 import { LiqBar } from "./LiqBar";
+import { ReduceActions } from "./ReduceActions";
 import { ShieldBar } from "./ShieldBar";
 import { AlertIcon, ExternalIcon, ShieldIcon } from "./icons";
 
@@ -72,9 +73,12 @@ function BookEdgeNote({ p }: { p: AspisPosition }) {
 
 export function PositionCard({
   p,
+  wallet,
   shieldMissingReason = "Order book unavailable right now — the shield will appear on the next refresh.",
 }: {
   p: AspisPosition;
+  /** Owner of the position; enables the reduce preview. */
+  wallet?: string;
   shieldMissingReason?: string;
 }) {
   const light = LIGHT[p.light];
@@ -256,10 +260,14 @@ export function PositionCard({
           Open in Solflare
           <ExternalIcon size={15} />
         </a>
-        <div className="grid grid-cols-2 gap-2">
-          <ComingSoonButton label="Reduce 25%" />
-          <ComingSoonButton label="Reduce 50%" />
-        </div>
+        {wallet ? (
+          <ReduceActions wallet={wallet} p={p} />
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <ComingSoonButton label="Reduce 25%" />
+            <ComingSoonButton label="Reduce 50%" />
+          </div>
+        )}
       </div>
 
       <p className="mt-4 text-center text-[11px] text-slate-500">

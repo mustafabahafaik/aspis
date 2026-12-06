@@ -183,6 +183,7 @@ function WalletPositions({ wallet }: { wallet: string }) {
                 <PositionCard
                   key={p.id}
                   p={p}
+                  wallet={wallet}
                   shieldMissingReason={
                     capped && !largestIds.has(p.id)
                       ? `Shield computed for the ${MAX_DETAILED} largest positions.`

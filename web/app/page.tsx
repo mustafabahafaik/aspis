@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
+import { UsageLine } from "@/components/UsageLine";
 import { WalletInput } from "@/components/WalletInput";
 
 export default function Home() {
@@ -19,11 +20,14 @@ export default function Home() {
           <WalletInput />
         </div>
       </div>
-      <footer className="flex items-center justify-between border-t border-slate-800/80 py-5 text-xs text-slate-500">
-        <span>Read-only. No wallet connection, no signatures.</span>
-        <Link href="/ledger" className="hover:text-slate-300">
-          Alert ledger
-        </Link>
+      <footer className="space-y-2 border-t border-slate-800/80 py-5 text-xs text-slate-500">
+        <div className="flex items-center justify-between gap-3">
+          <span>Read-only by default. Aspis never holds your funds or keys.</span>
+          <Link href="/ledger" className="shrink-0 hover:text-slate-300">
+            Alert ledger
+          </Link>
+        </div>
+        <UsageLine />
       </footer>
     </main>
   );
