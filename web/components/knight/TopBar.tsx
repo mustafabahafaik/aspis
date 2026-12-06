@@ -14,7 +14,7 @@ const ext = { target: "_blank", rel: "noopener noreferrer" } as const;
 export function TopBar() {
   return (
     <header className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-5 py-4 md:px-10 md:py-7">
-      <Link href="/" className="font-display text-[28px] leading-none text-petal md:text-[34px]" aria-label="Aspis home">
+      <Link href="/" className="font-brush text-[34px] leading-none text-[#0b0d12] md:text-[44px]" aria-label="Aspis home">
         Aspis
       </Link>
 

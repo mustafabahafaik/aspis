@@ -33,9 +33,9 @@ export function KnightBackdrop({ variant }: { variant: "hero" | "blurred" }) {
       {hero ? (
         <>
           <VhsBleedFilter />
-          {/* Fills whatever the height-fitted photo leaves on the right; a tiny image blown up and blurred. */}
+          {/* What the photo's feathered edge fades into: a tiny copy blown up and blurred. */}
           <div className="hero-extension max-md:hidden">
-            <Image src={hero.src} alt="" fill sizes="96px" className="object-fill" />
+            <Image src={hero.src} alt="" fill sizes="128px" className="object-cover object-[30%_50%]" />
           </div>
           <div className="hero-photo" style={{ "--hero-aspect": hero.aspect } as CSSProperties}>
             <div className="hero-photo-grade">
@@ -50,7 +50,7 @@ export function KnightBackdrop({ variant }: { variant: "hero" | "blurred" }) {
             </div>
           </div>
           {/* Fade the extension into night on the far right. */}
-          <div className="absolute inset-0 bg-[linear-gradient(to_right,transparent_62%,var(--night)_100%)] max-md:hidden" />
+          <div className="absolute inset-0 bg-[linear-gradient(to_right,transparent_70%,rgb(35_43_58/0.6)_100%)] max-md:hidden" />
         </>
       ) : (
         <div className="hero-placeholder absolute inset-0" />
@@ -59,10 +59,15 @@ export function KnightBackdrop({ variant }: { variant: "hero" | "blurred" }) {
       <div className="vhs-tint absolute inset-0" />
       {hero && <div className="vhs-haze absolute inset-0" />}
       {/* Readability scrims: right text column on desktop, lower half on mobile, plus top and bottom edges. */}
-      <div className="absolute inset-0 max-md:hidden bg-[linear-gradient(to_right,transparent_46%,rgb(35_43_58/0.55)_60%,rgb(35_43_58/0.8)_72%,rgb(35_43_58/0.82)_100%)]" />
+      <div className="absolute inset-0 max-md:hidden bg-[linear-gradient(to_right,transparent_44%,rgb(35_43_58/0.3)_53%,rgb(35_43_58/0.58)_62%,rgb(35_43_58/0.74)_71%,rgb(35_43_58/0.8)_100%)]" />
       <div className="absolute inset-0 md:hidden bg-[linear-gradient(to_top,rgb(35_43_58/0.9)_12%,rgb(35_43_58/0.78)_45%,transparent_75%)]" />
       <div className="absolute inset-x-0 top-0 h-32 bg-[linear-gradient(to_bottom,rgb(35_43_58/0.6),transparent)]" />
       <div className="absolute inset-x-0 bottom-0 h-28 bg-[linear-gradient(to_top,rgb(35_43_58/0.65),transparent)]" />
+      {/* Moonlight, top-left. */}
+      <div className="moon-bloom absolute inset-0" />
+      <div className="moon-beams absolute inset-0" />
+      <div className="moon-glow absolute inset-0" />
+      <div className="moon-core absolute inset-0" />
     </div>
   );
 }

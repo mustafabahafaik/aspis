@@ -22,6 +22,7 @@
   --font-mono: var(--font-geist-mono);
   --font-display: var(--font-instrument), ui-serif, Georgia, serif;
   --font-ui: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-brush: var(--font-kaushan), cursive;
 
   --color-night: var(--night);
   --color-dusk: var(--dusk);
@@ -80,22 +81,35 @@ body {
   container-type: size;
 }
 
-/* The photo, fitted to the hero's height and anchored left. If the face would reach the text
-   column (66% of the width), the photo slides left just enough to keep it clear; the armor on
-   the far left gives way first. The outer box fades the right edge into the blurred extension;
-   the inner box mirrors the photo (armor on the left) and grades it. Mask and filter live on
+/* The photo (mirrored: armor left) covers at least ~75% of the width: height-fitted, or wider
+   where 75% of the width asks for more (then cropped top and bottom). It stays anchored left and
+   only slides left as far as needed to keep the face out of the text column (66%), never so far
+   that the face leaves the screen. The right ~35% feathers out over the blurred extension with an
+   eased curve, so there is no seam at any width.
+   The outer box carries the mask; the inner box mirrors and grades. Mask and filter live on
    separate boxes: software rendering drops the element when both sit on the same one.
    Face position, as fractions of the mirrored photo (knight.jpg): x 0.46–0.75, y 0.40–0.69. */
 .hero-photo {
-  --face-end: 0.75;
-  --photo-w: calc(100cqh * var(--hero-aspect, 1.5));
+  --photo-w: max(calc(100cqh * var(--hero-aspect, 1.5)), 75cqw);
+  --photo-h: calc(var(--photo-w) / var(--hero-aspect, 1.5));
   position: absolute;
-  top: 0;
-  height: 100%;
+  top: calc((100cqh - var(--photo-h)) / 2);
+  height: var(--photo-h);
   width: var(--photo-w);
   max-width: none;
-  left: min(0px, calc(66cqw - 2.5rem - var(--photo-w) * var(--face-end)));
-  mask-image: linear-gradient(to left, transparent 0, #000 16%);
+  left: max(calc(var(--photo-w) * -0.4), min(0px, calc(66cqw - 2.5rem - var(--photo-w) * 0.75)));
+  mask-image: linear-gradient(
+    to right,
+    #000 0%,
+    #000 65%,
+    rgb(0 0 0 / 0.94) 70%,
+    rgb(0 0 0 / 0.8) 76%,
+    rgb(0 0 0 / 0.58) 82%,
+    rgb(0 0 0 / 0.34) 88%,
+    rgb(0 0 0 / 0.14) 94%,
+    rgb(0 0 0 / 0.03) 98%,
+    transparent 100%
+  );
 }
 
 .hero-photo-grade {
@@ -106,12 +120,13 @@ body {
   filter: url(#vhs-bleed) blur(0.5px) saturate(0.42) contrast(0.82) brightness(1.08);
 }
 
-/* Heavily blurred, darkened stretch of the photo that fills whatever the photo leaves on the right. */
+/* The same photo, mirrored, covering the hero, heavily blurred and darkened: what the feathered
+   edge fades into. Roughly aligned with the sharp photo, so the fade reads as depth of field. */
 .hero-extension {
   position: absolute;
   inset: -60px;
   transform: scaleX(-1);
-  filter: blur(48px) brightness(0.85) saturate(0.55) contrast(0.85);
+  filter: blur(40px) brightness(0.62) saturate(0.5) contrast(0.85);
 }
 
 /* Phones: zoom in and put the whole profile in the upper-middle, above the text block.
@@ -123,6 +138,7 @@ body {
     --face-y: 0.545;
     --photo-h: calc(100cqh * var(--zoom));
     --photo-w: calc(var(--photo-h) * var(--hero-aspect, 1.5));
+    width: var(--photo-w);
     height: var(--photo-h);
     top: calc(41cqh - var(--photo-h) * var(--face-y));
     left: calc(50cqw - var(--photo-w) * var(--face-x));
@@ -167,26 +183,142 @@ body {
   opacity: 0.09;
 }
 
-/* Swaying flowers: each sways around its stem base. */
-@keyframes sway {
-  from {
-    transform: rotate(calc(var(--amp) * -1));
+/* Moonlight from the top-left, all static. A broad cool glow, a brighter core behind the
+   wordmark (so the black brush mark reads on pale light), faint beams toward the knight,
+   and a bloom where the light lands on the armor. */
+.moon-glow {
+  background: radial-gradient(
+    ellipse 50vmax 45vmax at 2% 0%,
+    rgb(238 242 255 / 0.35) 0%,
+    rgb(238 242 255 / 0.26) 14%,
+    rgb(238 242 255 / 0.14) 34%,
+    rgb(238 242 255 / 0.05) 62%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+}
+
+.moon-core {
+  background: radial-gradient(
+    ellipse 230px 130px at 70px 46px,
+    rgb(238 242 255 / 0.62) 0%,
+    rgb(238 242 255 / 0.5) 38%,
+    rgb(238 242 255 / 0.2) 72%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+}
+
+.moon-beams {
+  background: linear-gradient(
+    62deg,
+    transparent 0 29%,
+    rgb(238 242 255 / 0.08) 33%,
+    transparent 38%,
+    transparent 42%,
+    rgb(238 242 255 / 0.06) 45%,
+    rgb(238 242 255 / 0.07) 48%,
+    transparent 52%,
+    transparent 56%,
+    rgb(238 242 255 / 0.05) 59.5%,
+    transparent 64%
+  );
+  mix-blend-mode: screen;
+  filter: blur(6px);
+  mask-image: radial-gradient(ellipse 95% 110% at 0% 0%, #000 20%, transparent 85%);
+}
+
+.moon-bloom {
+  background: radial-gradient(ellipse 26vw 20vh at 20% 30%, rgb(238 242 255 / 0.16) 0%, rgb(238 242 255 / 0.06) 50%, transparent 100%);
+  mix-blend-mode: screen;
+}
+
+@media (max-width: 767px) {
+  .moon-core {
+    background: radial-gradient(
+      ellipse 170px 100px at 56px 36px,
+      rgb(238 242 255 / 0.62) 0%,
+      rgb(238 242 255 / 0.5) 38%,
+      rgb(238 242 255 / 0.2) 72%,
+      transparent 100%
+    );
   }
-  to {
-    transform: rotate(var(--amp));
+  .moon-bloom {
+    background: radial-gradient(ellipse 60vw 18vh at 30% 22%, rgb(238 242 255 / 0.14) 0%, transparent 100%);
   }
 }
 
-.flower {
+/* Wind: a gust pushes the meadow right, it swings back and settles, then calm until the next
+   one. Every plant shares the period; the delay grows with x, so the gust travels left to right.
+   Plants pivot at the stem base, heads at the neck (so heads move a little more). */
+@keyframes gust {
+  0%,
+  100% {
+    transform: rotate(calc(var(--amp) * -0.12));
+  }
+  20% {
+    transform: rotate(var(--amp));
+  }
+  38% {
+    transform: rotate(calc(var(--amp) * -0.42));
+  }
+  55% {
+    transform: rotate(calc(var(--amp) * 0.22));
+  }
+  72% {
+    transform: rotate(calc(var(--amp) * -0.08));
+  }
+}
+
+.plant {
   position: absolute;
-  transform-origin: 50% 100%;
-  animation: sway var(--dur) ease-in-out var(--delay) infinite alternate;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  animation: gust var(--period, 7s) ease-in-out var(--delay, 0s) infinite both;
+  will-change: transform;
+}
+
+.plant-head {
+  position: absolute;
+  transform-origin: 50% 60%;
+  animation: gust var(--period, 7s) ease-in-out var(--delay, 0s) infinite both;
   will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .flower {
+  .plant,
+  .plant-head {
     animation: none;
+  }
+}
+
+/* Shield button: the rim brightens and the key ring turns on hover and keyboard focus. */
+.shield .shield-rim,
+.shield .shield-key {
+  transition:
+    transform 600ms cubic-bezier(0.22, 0.7, 0.2, 1),
+    filter 300ms ease;
+}
+
+.shield:hover .shield-rim,
+.shield:focus-visible .shield-rim {
+  filter: brightness(1.15) saturate(1.05);
+}
+
+.shield:hover .shield-key,
+.shield:focus-visible .shield-key {
+  filter: brightness(1.15);
+  transform: rotate(12deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shield .shield-key {
+    transition: filter 300ms ease;
+  }
+  .shield:hover .shield-key,
+  .shield:focus-visible .shield-key {
+    transform: none;
   }
 }
 

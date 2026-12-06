@@ -1,7 +1,7 @@
 import type { Viewport } from "next";
-import Link from "next/link";
 import { Flowers } from "@/components/knight/Flowers";
 import { KnightBackdrop } from "@/components/knight/KnightBackdrop";
+import { ShieldButton } from "@/components/knight/ShieldButton";
 import { TopBar } from "@/components/knight/TopBar";
 import { UsageLine } from "@/components/UsageLine";
 import { heroImage } from "@/lib/hero";
@@ -26,12 +26,9 @@ export default function Home() {
         <p className="mt-5 max-w-[24rem] text-balance text-[17px] leading-snug text-petal/90 md:text-[18px]">
           Liquidation risk for Phoenix perps,<br className="max-md:hidden" /> in dollars.
         </p>
-        <Link
-          href="/start"
-          className="mt-8 inline-flex h-14 w-full items-center justify-center rounded-full bg-filigree px-14 text-[17px] font-semibold text-night shadow-[0_8px_30px_rgb(0_0_0/0.25)] transition hover:bg-[#ead7a8] active:bg-[#d8bd7f] md:w-auto"
-        >
-          Start
-        </Link>
+        <div className="mt-7">
+          <ShieldButton href="/start" />
+        </div>
       </section>
 
       <footer className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-1 px-5 pb-3 md:flex-row md:items-end md:justify-between md:gap-4 md:px-10 md:pb-5">
