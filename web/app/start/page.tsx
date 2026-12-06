@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: "Paste any Solana wallet to see its Phoenix positions. Nothing to connect, nothing to sign.",
 };
 
-export const viewport: Viewport = { themeColor: "#232b3a", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#17161a", colorScheme: "dark" };
 
 export default function StartPage() {
   return (

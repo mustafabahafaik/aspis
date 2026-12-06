@@ -33,7 +33,7 @@ export default async function OpenGraphImage() {
           height: "100%",
           display: "flex",
           position: "relative",
-          background: "linear-gradient(160deg, #34405a 0%, #2a3446 45%, #3e5246 100%)",
+          background: "#17161a",
           color: "#f3efe6",
         }}
       >
@@ -48,14 +48,17 @@ export default async function OpenGraphImage() {
           />
         )}
         {/* The landing's grade, approximated with flat layers: lifted blacks, lilac cast, scanlines, text scrim. */}
-        <div style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", display: "flex", background: "rgba(108, 104, 150, 0.3)" }} />
-        <div style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", display: "flex", background: "rgba(52, 64, 90, 0.3)" }} />
+        {photo && (
+          // Lilac cast on the photo only; the ground stays pastel black.
+          <div style={{ position: "absolute", top: 0, left: photoLeft, width: photoWidth, height: "100%", display: "flex", background: "rgba(108, 104, 150, 0.3)" }} />
+        )}
+        <div style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", display: "flex", background: "rgba(23, 22, 26, 0.3)" }} />
         <div
           style={{
             position: "absolute",
             top: 0, left: 0, width: "100%", height: "100%",
             display: "flex",
-            background: "repeating-linear-gradient(180deg, rgba(10,12,20,0.16) 0px, rgba(10,12,20,0.16) 1px, transparent 1px, transparent 3px)",
+            background: "repeating-linear-gradient(180deg, rgba(8,8,10,0.16) 0px, rgba(8,8,10,0.16) 1px, transparent 1px, transparent 3px)",
           }}
         />
         <div
@@ -63,7 +66,7 @@ export default async function OpenGraphImage() {
             position: "absolute",
             top: 0, left: 0, width: "100%", height: "100%",
             display: "flex",
-            background: "linear-gradient(90deg, rgba(35,43,58,0) 38%, rgba(35,43,58,0.8) 56%, rgba(35,43,58,0.96) 72%, #232b3a 100%)",
+            background: "linear-gradient(90deg, rgba(23,22,26,0) 38%, rgba(23,22,26,0.8) 56%, rgba(23,22,26,0.96) 72%, #17161a 100%)",
           }}
         />
 

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { StartPill } from "./StartButton";
 
 export const TELEGRAM_BOT_URL = "https://t.me/aspis_guard_bot";
 export const GITHUB_URL = "https://github.com/mustafabahafaik/aspis";
@@ -14,7 +15,7 @@ const ext = { target: "_blank", rel: "noopener noreferrer" } as const;
 export function TopBar() {
   return (
     <header className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-5 py-4 md:px-10 md:py-7">
-      <Link href="/" className="font-brush text-[34px] leading-none text-[#0b0d12] md:text-[44px]" aria-label="Aspis home">
+      <Link href="/" className="font-brush text-[34px] leading-none text-petal [text-shadow:0_0_2px_rgb(23_22_26/0.35),0_1px_16px_rgb(23_22_26/0.6)] md:text-[44px]" aria-label="Aspis home">
         Aspis
       </Link>
 
@@ -48,12 +49,7 @@ export function TopBar() {
           </ul>
         </details>
 
-        <Link
-          href="/start"
-          className="inline-flex h-9 items-center rounded-full border border-petal/70 px-5 text-[14px] font-medium text-petal transition hover:bg-petal/10"
-        >
-          Start
-        </Link>
+        <StartPill href="/start" />
       </nav>
     </header>
   );

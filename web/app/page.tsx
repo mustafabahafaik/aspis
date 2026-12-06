@@ -1,12 +1,12 @@
 import type { Viewport } from "next";
 import { Flowers } from "@/components/knight/Flowers";
 import { KnightBackdrop } from "@/components/knight/KnightBackdrop";
-import { ShieldButton } from "@/components/knight/ShieldButton";
+import { StartButton } from "@/components/knight/StartButton";
 import { TopBar } from "@/components/knight/TopBar";
 import { UsageLine } from "@/components/UsageLine";
 import { heroImage } from "@/lib/hero";
 
-export const viewport: Viewport = { themeColor: "#232b3a", colorScheme: "dark" };
+export const viewport: Viewport = { themeColor: "#17161a", colorScheme: "dark" };
 
 export default function Home() {
   const hero = heroImage();
@@ -26,8 +26,8 @@ export default function Home() {
         <p className="mt-5 max-w-[24rem] text-balance text-[17px] leading-snug text-petal/90 md:text-[18px]">
           Liquidation risk for Phoenix perps,<br className="max-md:hidden" /> in dollars.
         </p>
-        <div className="mt-7">
-          <ShieldButton href="/start" />
+        <div className="mt-8 pl-2">
+          <StartButton href="/start" />
         </div>
       </section>
 
