@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { GitHubLink } from "@/components/GitHubLink";
 import { KnightBackdrop } from "@/components/knight/KnightBackdrop";
 import { Spotlight } from "@/components/Spotlight";
 import { WalletInput } from "@/components/WalletInput";
@@ -29,9 +30,13 @@ export default function StartPage() {
             </div>
           </div>
 
-          <Link href="/" className="mt-4 inline-flex h-11 items-center text-[14px] text-petal/80 transition hover:text-petal">
-            Back to home
-          </Link>
+          <div className="mt-4 flex items-center gap-2 text-petal/80">
+            <Link href="/" className="inline-flex h-11 items-center text-[14px] transition hover:text-petal">
+              Back to home
+            </Link>
+            <span aria-hidden="true" className="text-petal/40">·</span>
+            <GitHubLink className="-ml-2.5" />
+          </div>
         </div>
 
         <div className="hidden w-full lg:block lg:max-w-[520px]">

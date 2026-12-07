@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { WatchRoom } from "@/components/live/WatchRoom";
+import { GitHubLink } from "@/components/GitHubLink";
 import { SiteHeader } from "@/components/SiteHeader";
 import { PAGE } from "@/lib/layout";
 
@@ -26,9 +27,12 @@ export default function LivePage() {
       >
         <WatchRoom />
       </Suspense>
-      <footer className="mt-8 border-t border-line pt-5 text-[12px] leading-relaxed text-muted">
-        Read-only. Wallets appear shortened; Telegram alerts appear without any chat or wallet data. Information, not
-        financial advice.
+      <footer className="mt-8 flex items-start justify-between gap-4 border-t border-line pt-5 text-[12px] leading-relaxed text-muted">
+        <p>
+          Read-only. Wallets appear shortened; Telegram alerts appear without any chat or wallet data. Information, not
+          financial advice.
+        </p>
+        <GitHubLink className="-my-3 -mr-3" />
       </footer>
     </main>
   );

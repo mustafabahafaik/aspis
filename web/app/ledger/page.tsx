@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { LedgerView } from "@/components/LedgerView";
+import { GitHubLink } from "@/components/GitHubLink";
 import { SiteHeader } from "@/components/SiteHeader";
 import { PAGE_NARROW } from "@/lib/layout";
 
@@ -20,8 +21,11 @@ export default function LedgerPage() {
         to liquidation, and whether the position was liquidated.
       </p>
       <LedgerView />
-      <footer className="mt-10 border-t border-line pt-5 text-[12px] leading-relaxed text-muted">
-        Outcomes are computed automatically from Phoenix 1-minute candles. Nothing is edited by hand.
+      <footer className="mt-10 flex items-start justify-between gap-4 border-t border-line pt-5 text-[12px] leading-relaxed text-muted">
+        <p>
+          Outcomes are computed automatically from Phoenix 1-minute candles. Nothing is edited by hand.
+        </p>
+        <GitHubLink className="-my-3 -mr-3" />
       </footer>
     </main>
   );

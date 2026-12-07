@@ -2,13 +2,11 @@ import Link from "next/link";
 import { StartPill } from "./StartButton";
 
 export const TELEGRAM_BOT_URL = "https://t.me/aspis_guard_bot";
-export const GITHUB_URL = "https://github.com/mustafabahafaik/aspis";
 
 const LINKS = [
   { href: "/live", label: "Watch room", external: false },
   { href: "/ledger", label: "Ledger", external: false },
   { href: TELEGRAM_BOT_URL, label: "Telegram bot", external: true },
-  { href: GITHUB_URL, label: "GitHub", external: true },
 ];
 
 const ext = { target: "_blank", rel: "noopener noreferrer" } as const;

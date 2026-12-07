@@ -3,6 +3,7 @@ import { Flowers } from "@/components/knight/Flowers";
 import { KnightBackdrop } from "@/components/knight/KnightBackdrop";
 import { StartButton } from "@/components/knight/StartButton";
 import { TopBar } from "@/components/knight/TopBar";
+import { GitHubLink } from "@/components/GitHubLink";
 import { UsageLine } from "@/components/UsageLine";
 import { heroImage } from "@/lib/hero";
 
@@ -36,9 +37,10 @@ export default function Home() {
           <p>Read-only. Aspis never holds your funds or keys.</p>
           <UsageLine className="text-[12px] text-petal/70" />
         </div>
-        {hero && (
-          <p className="shrink-0 text-[11px] text-petal/60">Photo: Anna Saveleva / Unsplash</p>
-        )}
+        <div className="flex shrink-0 items-center gap-1 text-petal/60">
+          {hero && <p className="text-[11px]">Photo: Anna Saveleva / Unsplash</p>}
+          <GitHubLink className="-my-3.5 -mr-3.5" />
+        </div>
       </footer>
     </main>
   );
