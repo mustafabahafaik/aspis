@@ -95,8 +95,10 @@ export function LedgerView() {
   };
 
   return (
-    <>
-      <p className="mt-3 text-[13px] text-muted">
+    // desktop: stats and filters in a sticky left column, the timeline on the right
+    <div className="lg:mt-6 lg:grid lg:grid-cols-[360px_minmax(0,1fr)] lg:items-start lg:gap-10">
+      <div className="lg:sticky lg:top-6">
+      <p className="mt-3 text-[13px] text-muted lg:mt-0">
         Updated {timeLabel(data.generatedAt)} · outcomes resolve every 5 minutes
       </p>
       {data.stale && (
@@ -132,12 +134,15 @@ export function LedgerView() {
           </button>
         ))}
       </div>
+      </div>
 
-      <ol className="mt-4 space-y-3">
+      <div className="min-w-0">
+      <ol className="mt-4 space-y-3 lg:mt-0 xl:hidden">
         {filtered.slice(0, shown).map((e) => (
           <EventCard key={e.id} e={e} />
         ))}
       </ol>
+      {filtered.length > 0 && <EventTable events={filtered.slice(0, shown)} />}
       {!filtered.length && (
         <p className="mt-4 rounded-[14px] border border-line bg-surface p-5 text-[15px] text-muted">
           {filter === "liquidated"
@@ -171,7 +176,137 @@ export function LedgerView() {
           </ul>
         </details>
       )}
-    </>
+      </div>
+    </div>
+  );
+}
+
+// ---------- wide timeline (≥ 1280 px): one aligned row per event, raw numbers on demand ----------
+
+const TABLE_COLS =
+  "grid grid-cols-[minmax(112px,1.15fr)_70px_minmax(132px,1.4fr)_92px_minmax(78px,0.8fr)_minmax(84px,0.9fr)_minmax(84px,0.9fr)_minmax(118px,1.2fr)] items-center gap-x-3";
+
+function EventTable({ events }: { events: PublicLedgerEvent[] }) {
+  return (
+    <div className="hidden overflow-hidden rounded-[14px] border border-line bg-surface xl:block">
+      <div aria-hidden="true" className={`${TABLE_COLS} border-b border-line px-4 py-2.5 text-[12px] font-semibold text-muted`}>
+        <span>Time (UTC)</span>
+        <span>Source</span>
+        <span>Market · side</span>
+        <span>Verdict</span>
+        <span className="text-right">At alert</span>
+        <span className="text-right">+15 min</span>
+        <span className="text-right">+1 h</span>
+        <span>Outcome</span>
+      </div>
+      <ol aria-label="Alerts and outcomes">
+        {events.map((e) => (
+          <EventRow key={e.id} e={e} />
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function EventRow({ e }: { e: PublicLedgerEvent }) {
+  const closest = e.outcome.h1?.minDistanceToLiqPct ?? e.outcome.m15?.minDistanceToLiqPct ?? null;
+  const horizon = (h: HorizonOutcome | null) =>
+    h ? (
+      <span className={h.adverseMovePct > 0 ? "text-amber" : "text-petal"}>{signed(h.adverseMovePct)}</span>
+    ) : (
+      <span className="text-muted">pending</span>
+    );
+  return (
+    <li className="border-b border-line/70 last:border-b-0">
+    <details className="group">
+      <summary
+        className={`${TABLE_COLS} min-h-12 cursor-pointer list-none px-4 py-2 text-[13.5px] tabular-nums transition hover:bg-raised/40 [&::-webkit-details-marker]:hidden`}
+      >
+        <span className="text-muted">
+          <time dateTime={e.ts}>{timeLabel(e.ts).replace(" UTC", "")}</time>
+        </span>
+        <span className="text-muted">
+          {e.source === "telegram" ? "Telegram" : "Radar"}
+        </span>
+        <span className="min-w-0 truncate">
+          <span className="font-semibold text-petal">
+            {e.symbol} {e.side}
+          </span>{" "}
+          <span className="font-mono text-[12px] text-muted">{e.wallet}</span>
+        </span>
+        <span>
+          <StatusTag light={e.light} />
+        </span>
+        <span className="text-right text-petal">
+          <span className="sr-only">Distance at alert: </span>
+          {e.distanceToLiqPct !== null ? fmtPct(e.distanceToLiqPct, 2) : e.trigger === "liquidated" ? "liq." : "—"}
+        </span>
+        <span className="text-right">
+          <span className="sr-only">Adverse move after 15 min: </span>
+          {horizon(e.outcome.m15)}
+        </span>
+        <span className="text-right">
+          <span className="sr-only">after 1 h: </span>
+          {horizon(e.outcome.h1)}
+        </span>
+        <span className="flex items-center justify-between gap-2">
+          <StatusChip e={e} />
+          <span aria-hidden="true" className="text-muted transition group-open:rotate-180">
+            ▾
+          </span>
+        </span>
+      </summary>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-8 px-4 pb-4 pt-1 text-[13px] text-muted">
+        <dl className="grid max-w-[640px] grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
+          <dt>Mark at alert</dt>
+          <dd className="text-petal">{fmtPrice(e.markPrice)}</dd>
+          <dt>Liquidation price</dt>
+          <dd className="text-petal">{fmtPrice(e.liqPrice)}</dd>
+          {e.level !== null && (
+            <>
+              <dt>Crossed</dt>
+              <dd className="text-petal">{e.level}%</dd>
+            </>
+          )}
+          {closest !== null && (
+            <>
+              <dt>Closest</dt>
+              <dd className={closest <= 0 ? "text-rose" : "text-petal"}>
+                {closest <= 0 ? "reached the liquidation price" : `${fmtPct(closest)} from liquidation`}
+              </dd>
+            </>
+          )}
+          {e.outcome.m15 && <HorizonRows label="+15m" h={e.outcome.m15} />}
+          {e.outcome.h1 && <HorizonRows label="+1h" h={e.outcome.h1} />}
+          {e.outcome.status && (
+            <>
+              <dt>Status</dt>
+              <dd className="text-petal">{e.outcome.status.evidence}</dd>
+            </>
+          )}
+          {e.outcome.status?.liquidation && (
+            <>
+              <dt>Liquidation</dt>
+              <dd className="text-petal">
+                {timeLabel(e.outcome.status.liquidation.at)} at {fmtPrice(e.outcome.status.liquidation.price)}
+                {e.outcome.status.liquidation.positionClosed === false ? " (partial)" : ""}
+              </dd>
+            </>
+          )}
+        </dl>
+        {e.proof && (
+          <a
+            href={`https://explorer.solana.com/tx/${e.proof.signature}?cluster=devnet`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-11 items-start gap-1 self-start text-[13px] font-semibold text-steel underline decoration-steel/40 underline-offset-4 hover:decoration-steel"
+          >
+            Verified on-chain (Solana devnet) <ExternalIcon size={12} />
+          </a>
+        )}
+      </div>
+    </details>
+    </li>
   );
 }
 

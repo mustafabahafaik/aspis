@@ -20,6 +20,11 @@
   --rose: #e39a9a; /* Danger */
 }
 
+/* 3xl: very wide screens (wider page container from 1920 px) */
+@theme {
+  --breakpoint-3xl: 120rem;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

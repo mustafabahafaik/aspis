@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
+import { PAGE } from "@/lib/layout";
 import { PositionView, Skeleton } from "@/components/position/PositionView";
 
 export const metadata: Metadata = {
@@ -11,7 +12,7 @@ export const viewport: Viewport = { themeColor: "#17161a", colorScheme: "dark" }
 
 export default function PositionPage() {
   return (
-    <main className="mx-auto w-full max-w-[1320px] flex-1 px-5 pb-14 font-ui text-petal md:px-8">
+    <main className={`${PAGE} flex-1 pb-14 font-ui text-petal`}>
       <SiteHeader agents />
       {/* The view reads the URL (and ?demo=1), so it streams in behind a prerendered skeleton. */}
       <Suspense fallback={<Skeleton />}>

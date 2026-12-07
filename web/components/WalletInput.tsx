@@ -42,7 +42,8 @@ function subscribeStorage(cb: () => void) {
   return () => window.removeEventListener("storage", cb);
 }
 
-export function WalletInput() {
+/** `examplesClassName` lets a page hide the example chips where it shows them elsewhere. */
+export function WalletInput({ examplesClassName = "" }: { examplesClassName?: string }) {
   const router = useRouter();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -136,7 +137,7 @@ export function WalletInput() {
         </div>
       )}
 
-      <div className="mt-6">
+      <div className={`mt-6 ${examplesClassName}`}>
         <p className="mb-2 text-[13px] text-muted">Or try a live wallet</p>
         <ul className="flex flex-wrap gap-2">
           {EXAMPLE_WALLETS.map((ex) => (

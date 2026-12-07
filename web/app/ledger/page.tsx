@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { LedgerView } from "@/components/LedgerView";
 import { SiteHeader } from "@/components/SiteHeader";
+import { PAGE_NARROW } from "@/lib/layout";
 
 export const metadata: Metadata = {
   title: "Alert ledger · Aspis",
@@ -11,10 +12,10 @@ export const viewport: Viewport = { themeColor: "#17161a", colorScheme: "dark" }
 
 export default function LedgerPage() {
   return (
-    <main className="mx-auto w-full max-w-[560px] flex-1 px-5 pb-14 font-ui text-petal">
+    <main className={`${PAGE_NARROW} flex-1 pb-14 font-ui text-petal`}>
       <SiteHeader />
       <h1 className="mt-2 font-display text-[44px] italic leading-none text-petal">Alert ledger</h1>
-      <p className="mt-3 text-[15px] leading-relaxed text-muted">
+      <p className="mt-3 max-w-[44rem] text-[15px] leading-relaxed text-muted">
         Every alert Aspis raised, and what happened next: the price 15 minutes and 1 hour later, how close it came
         to liquidation, and whether the position was liquidated.
       </p>

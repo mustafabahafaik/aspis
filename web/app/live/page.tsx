@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { WatchRoom } from "@/components/live/WatchRoom";
 import { SiteHeader } from "@/components/SiteHeader";
+import { PAGE } from "@/lib/layout";
 
 export const metadata: Metadata = {
   title: "Watch room · Aspis",
@@ -12,7 +13,7 @@ export const viewport: Viewport = { themeColor: "#17161a", colorScheme: "dark" }
 
 export default function LivePage() {
   return (
-    <main className="mx-auto w-full max-w-[1440px] flex-1 px-5 pb-12 font-ui text-petal md:px-8">
+    <main className={`${PAGE} flex-1 pb-12 font-ui text-petal`}>
       <SiteHeader />
       {/* the room reads the clock as it renders, so it starts on the client */}
       <Suspense

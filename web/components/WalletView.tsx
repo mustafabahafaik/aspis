@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { AspisPositionsResponse } from "@/types/aspis";
+import type { AspisPosition, AspisPositionsResponse, Light } from "@/types/aspis";
 import { fetchPositions, isPermanentError, sortByRisk, streamPositions } from "@/lib/api";
 import { MAX_DETAILED } from "@/lib/limits";
-import { isValidWallet, shortWallet } from "@/lib/format";
+import { isValidWallet, shortWallet, usdExact } from "@/lib/format";
+import { AgentsList } from "./live/AgentsOnline";
+import { StatusShape, VERDICT } from "./Status";
 import { PositionCard } from "./PositionCard";
 import { PipelineTrace, emptyTrace, type TraceState } from "./PipelineTrace";
 import { PositionsSkeleton } from "./PositionsSkeleton";
@@ -71,7 +73,16 @@ function WalletPositions({ wallet }: { wallet: string }) {
           },
           controller.signal,
         ).then((r) => {
-          if (!controller.signal.aborted) setTrace((t) => t && { ...t, running: false, totalMs: r.totalMs, streamed: r.streamed });
+          if (!controller.signal.aborted)
+            setTrace(
+              (t) =>
+                t && {
+                  ...t,
+                  running: false,
+                  totalMs: r.totalMs,
+                  streamed: r.streamed,
+                },
+            );
           return r.data;
         });
     request.then(
@@ -88,7 +99,12 @@ function WalletPositions({ wallet }: { wallet: string }) {
         const message = err instanceof Error ? err.message : "Something went wrong.";
         // Keep showing the last good data if a background refresh fails.
         if (hasData.current) setRefreshError(true);
-        else setState({ status: "error", message, permanent: isPermanentError(err) });
+        else
+          setState({
+            status: "error",
+            message,
+            permanent: isPermanentError(err),
+          });
         setRefreshing(false);
         setAttemptAt(Date.now());
       },
@@ -118,10 +134,7 @@ function WalletPositions({ wallet }: { wallet: string }) {
     };
   }, [attemptAt, state.status, refresh]);
 
-  const positions = useMemo(
-    () => (state.status === "ready" ? sortByRisk(state.data.positions) : []),
-    [state],
-  );
+  const positions = useMemo(() => (state.status === "ready" ? sortByRisk(state.data.positions) : []), [state]);
 
   // Positions the API book-walks: the MAX_DETAILED largest by notional.
   const largestIds = useMemo(
@@ -137,91 +150,231 @@ function WalletPositions({ wallet }: { wallet: string }) {
   const capped = positions.length > MAX_DETAILED;
 
   const attention = positions.filter((p) => p.light !== "green").length;
+  // Danger / Watch / Safe chips in the tablet and desktop summary; phones show every card
+  const [filter, setFilter] = useState<Light | null>(null);
+  const shownPositions = filter ? positions.filter((p) => p.light === filter) : positions;
+
+  const barProps = {
+    wallet,
+    updatedAt: state.status === "ready" ? state.fetchedAt : null,
+    countdownFrom: state.status === "ready" ? attemptAt : null,
+    summary: state.status === "ready" ? summaryText(positions.length, attention) : null,
+    refreshing,
+    refreshError,
+    failed: state.status === "error",
+    onRefresh: state.status === "ready" ? refresh : undefined,
+  };
+  const title = barProps.summary ?? (barProps.failed ? "Positions unavailable" : "Reading positions…");
 
   return (
-    <div>
-      <WalletBar
-        wallet={wallet}
-        updatedAt={state.status === "ready" ? state.fetchedAt : null}
-        countdownFrom={state.status === "ready" ? attemptAt : null}
-        summary={state.status === "ready" ? summaryText(positions.length, attention) : null}
-        refreshing={refreshing}
-        refreshError={refreshError}
-        failed={state.status === "error"}
-        onRefresh={state.status === "ready" ? refresh : undefined}
-      />
-
-      <div className="mt-6 space-y-5">
-        {state.status !== "error" && trace && <PipelineTrace wallet={wallet} trace={trace} />}
-        {state.status === "loading" && !trace && <PositionsSkeleton />}
-
-        {state.status === "error" && (
-          <StatusPanel
-            title={state.permanent ? "That isn't a wallet address" : "We couldn't load this wallet"}
-            body={state.message}
-            action={
-              state.permanent ? (
-                <Link href="/start" className={slant("outline")}>
-                  <SlantLabel>Check another wallet</SlantLabel>
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTrace(emptyTrace());
-                    setState({ status: "loading" });
-                    setNonce((n) => n + 1);
-                  }}
-                  className={slant("gold")}
-                >
-                  <SlantLabel>
-                    <RefreshIcon size={15} /> Try again
-                  </SlantLabel>
-                </button>
-              )
-            }
-          />
+    <div className="lg:grid lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-8">
+      {/* tablet: a summary bar above the grid; desktop: a sticky sidebar */}
+      <aside aria-label="Wallet summary" className="hidden md:block lg:sticky lg:top-6">
+        <div className="rounded-[14px] border border-line bg-surface p-5 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:gap-x-8 md:gap-y-4 lg:block">
+          <WalletBar {...barProps} compact />
+          <FilterChips positions={positions} filter={filter} onChange={setFilter} className="lg:mt-5" />
+          <Totals positions={positions} className="md:col-span-2 lg:mt-5" />
+        </div>
+        {state.status !== "error" && trace && (
+          <PipelineTrace wallet={wallet} trace={trace} only="done" className="mt-4" />
         )}
+        <AgentsList className="mt-4 hidden lg:block" />
+      </aside>
 
-        {state.status === "ready" && (
-          <>
-            {positions.length === 0 ? (
-              <StatusPanel
-                title="Nothing to guard here yet"
-                body="This wallet has no perps open on Phoenix right now. When it opens one, its shield shows up here."
-                action={
+      <div className="md:mt-6 lg:mt-0">
+        <div className="md:hidden">
+          <WalletBar {...barProps} />
+        </div>
+        <div className="hidden md:block">
+          <h1 className="font-display text-[40px] italic leading-tight text-petal lg:text-[44px]">{title}</h1>
+          {state.status === "ready" && capped && (
+            <p className="mt-1 text-[14px] text-muted">
+              The shield is computed for the {MAX_DETAILED} largest positions.
+            </p>
+          )}
+          {filter && (
+            <p className="mt-1 text-[14px] text-muted">
+              Showing {VERDICT[filter].word} only ·{" "}
+              <button
+                type="button"
+                onClick={() => setFilter(null)}
+                className="inline-flex h-11 items-center font-semibold text-filigree underline decoration-filigree/40 underline-offset-4"
+              >
+                show all
+              </button>
+            </p>
+          )}
+        </div>
+
+        <div className="mt-6 space-y-5">
+          {state.status !== "error" && trace && (
+            <>
+              <PipelineTrace wallet={wallet} trace={trace} className="md:hidden" />
+              <PipelineTrace wallet={wallet} trace={trace} only="live" className="hidden max-w-[720px] md:block" />
+            </>
+          )}
+          {state.status === "loading" && !trace && <PositionsSkeleton />}
+
+          {state.status === "error" && (
+            <StatusPanel
+              title={state.permanent ? "That isn't a wallet address" : "We couldn't load this wallet"}
+              body={state.message}
+              action={
+                state.permanent ? (
                   <Link href="/start" className={slant("outline")}>
                     <SlantLabel>Check another wallet</SlantLabel>
                   </Link>
-                }
-              />
-            ) : (
-              <>
-                {capped && (
-                  <p className="text-[13px] text-muted">
-                    The shield is computed for the {MAX_DETAILED} largest positions.
-                  </p>
-                )}
-                {positions.map((p) => (
-                  <PositionCard
-                    key={p.id}
-                    p={p}
-                    wallet={wallet}
-                    shieldMissingReason={
-                      capped && !largestIds.has(p.id)
-                        ? `Aspis computes it for the ${MAX_DETAILED} largest positions.`
-                        : undefined
-                    }
-                  />
-                ))}
-              </>
-            )}
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrace(emptyTrace());
+                      setState({ status: "loading" });
+                      setNonce((n) => n + 1);
+                    }}
+                    className={slant("gold")}
+                  >
+                    <SlantLabel>
+                      <RefreshIcon size={15} /> Try again
+                    </SlantLabel>
+                  </button>
+                )
+              }
+            />
+          )}
 
-            {state.data.warnings.length > 0 && <Notes warnings={state.data.warnings} />}
-          </>
-        )}
+          {state.status === "ready" && (
+            <>
+              {positions.length === 0 ? (
+                <StatusPanel
+                  title="Nothing to guard here yet"
+                  body="This wallet has no perps open on Phoenix right now. When it opens one, its shield shows up here."
+                  action={
+                    <Link href="/start" className={slant("outline")}>
+                      <SlantLabel>Check another wallet</SlantLabel>
+                    </Link>
+                  }
+                />
+              ) : (
+                <>
+                  {capped && (
+                    <p className="text-[13px] text-muted md:hidden">
+                      The shield is computed for the {MAX_DETAILED} largest positions.
+                    </p>
+                  )}
+                  {/* phones: one column as before; wider: a grid, Danger cards two columns wide when there is room */}
+                  <div className="space-y-5 md:grid md:grid-flow-row-dense md:grid-cols-[repeat(auto-fill,minmax(392px,1fr))] md:items-start md:gap-6 md:space-y-0">
+                    {shownPositions.map((p) => (
+                      <div
+                        key={p.id}
+                        className={
+                          p.light === "red"
+                            ? "min-w-0 min-[872px]:max-lg:col-span-2 min-[1256px]:col-span-2"
+                            : "min-w-0"
+                        }
+                      >
+                        <PositionCard
+                          p={p}
+                          wallet={wallet}
+                          shieldMissingReason={
+                            capped && !largestIds.has(p.id)
+                              ? `Aspis computes it for the ${MAX_DETAILED} largest positions.`
+                              : undefined
+                          }
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {state.data.warnings.length > 0 && <Notes warnings={state.data.warnings} />}
+            </>
+          )}
+        </div>
       </div>
     </div>
+  );
+}
+
+/** Danger / Watch / Safe with counts; a click shows only that group, a second click clears it. */
+function FilterChips({
+  positions,
+  filter,
+  onChange,
+  className = "",
+}: {
+  positions: AspisPosition[];
+  filter: Light | null;
+  onChange: (f: Light | null) => void;
+  className?: string;
+}) {
+  return (
+    <div role="group" aria-label="Show positions by status" className={`flex flex-wrap gap-1.5 lg:grid lg:grid-cols-3 ${className}`}>
+      {(["red", "amber", "green"] as const).map((l) => {
+        const n = positions.filter((p) => p.light === l).length;
+        const on = filter === l;
+        return (
+          <button
+            key={l}
+            type="button"
+            aria-pressed={on}
+            disabled={n === 0 && !on}
+            onClick={() => onChange(on ? null : l)}
+            className={`inline-flex h-11 items-center gap-1.5 rounded-full border px-3 text-[13.5px] transition lg:justify-center lg:gap-1 lg:px-1.5 lg:text-[13px] disabled:opacity-45 ${
+              on
+                ? "border-filigree/70 bg-filigree/10 text-petal"
+                : "border-line bg-raised/40 text-petal enabled:hover:border-filigree/50"
+            }`}
+          >
+            <StatusShape light={l} size={10} />
+            {VERDICT[l].word}
+            <span className="tabular-nums text-muted">{n}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Sums across the wallet's positions: notional, unrealized PnL and funding per day. */
+function Totals({ positions, className = "" }: { positions: AspisPosition[]; className?: string }) {
+  const notional = positions.reduce((s, p) => s + p.notionalUsd, 0);
+  const withPnl = positions.filter((p) => p.uPnlUsd != null);
+  const pnl = withPnl.reduce((s, p) => s + (p.uPnlUsd ?? 0), 0);
+  const withFunding = positions.filter((p) => p.funding.usdPerDay != null);
+  const funding = withFunding.reduce((s, p) => s + (p.funding.usdPerDay ?? 0), 0);
+  const partial = (k: number) => (k < positions.length ? ` (${k} of ${positions.length})` : "");
+  const rows: { label: string; value: string; tone?: string }[] = [
+    {
+      label: "Total notional",
+      value: positions.length ? usdExact(notional) : "—",
+    },
+    {
+      label: `Unrealized PnL${partial(withPnl.length)}`,
+      value: withPnl.length ? `${pnl > 0 ? "+" : ""}${usdExact(pnl)}` : "—",
+      tone: withPnl.length ? (pnl > 0 ? "text-moss" : pnl < 0 ? "text-rose" : "") : "",
+    },
+    {
+      label: withFunding.length
+        ? `${funding > 0 ? "Funding: you earn" : "Funding: you pay"}${partial(withFunding.length)}`
+        : "Funding",
+      value: withFunding.length ? `${usdExact(Math.abs(funding))}/day` : "—",
+    },
+  ];
+  return (
+    <dl
+      className={`grid grid-cols-3 gap-3 border-t border-line pt-4 text-[13px] leading-snug lg:grid-cols-1 lg:gap-2.5 ${className}`}
+    >
+      {rows.map((r) => (
+        <div key={r.label} className="flex flex-col lg:flex-row lg:items-baseline lg:justify-between lg:gap-3">
+          <dt className="text-muted">{r.label}</dt>
+          <dd className={`mt-0.5 text-[16px] font-semibold tabular-nums lg:mt-0 ${r.tone || "text-petal"}`}>
+            {r.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -242,7 +395,9 @@ function WalletBar({
   refreshError,
   failed,
   onRefresh,
+  compact = false,
 }: {
+  compact?: boolean;
   wallet: string;
   updatedAt: number | null;
   countdownFrom: number | null;
@@ -278,9 +433,15 @@ function WalletBar({
   return (
     <section aria-label="Wallet" className="relative">
       <div className="flex items-center gap-1">
-        <h1 className="font-mono text-[17px] text-petal" title={wallet}>
-          {shortWallet(wallet)}
-        </h1>
+        {compact ? (
+          <p className="font-mono text-[17px] text-petal" title={wallet}>
+            {shortWallet(wallet)}
+          </p>
+        ) : (
+          <h1 className="font-mono text-[17px] text-petal" title={wallet}>
+            {shortWallet(wallet)}
+          </h1>
+        )}
         <button
           type="button"
           onClick={copy}
@@ -291,18 +452,25 @@ function WalletBar({
         </button>
       </div>
 
-      <p className="font-display text-[34px] italic leading-tight text-petal sm:text-[40px]">
-        {summary ?? (failed ? "Positions unavailable" : "Reading positions…")}
-      </p>
+      {!compact && (
+        <p className="font-display text-[34px] italic leading-tight text-petal sm:text-[40px]">
+          {summary ?? (failed ? "Positions unavailable" : "Reading positions…")}
+        </p>
+      )}
 
       <div className="mt-1 flex items-center gap-2 text-[13px] text-muted">
         <span aria-live="off" className="tabular-nums">
           {updated}
         </span>
-        <span aria-hidden="true">·</span>
-        <span className={refreshError ? "text-amber" : ""}>
-          {refreshError ? "Last refresh failed, retrying" : "refreshes every 15 s"}
-        </span>
+        {/* the sidebar is narrow: there the refresh note goes under the countdown line */}
+        {!(compact && !refreshError) && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className={refreshError ? "text-amber" : ""}>
+              {refreshError ? (compact ? "refresh failed, retrying" : "Last refresh failed, retrying") : "refreshes every 15 s"}
+            </span>
+          </>
+        )}
         {onRefresh && (
           <button
             type="button"
@@ -326,6 +494,7 @@ function WalletBar({
           />
         </div>
       )}
+      {compact && <p className="mt-1.5 text-[12px] text-muted">Refreshes every 15 s</p>}
     </section>
   );
 }

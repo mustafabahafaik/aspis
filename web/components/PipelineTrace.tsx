@@ -48,7 +48,18 @@ function msText(s: PipelineStep): string {
   return `${s.ms < 1 ? "<1" : s.ms.toLocaleString("en-US")} ms${s.cached ? ", cached" : ""}`;
 }
 
-export function PipelineTrace({ wallet, trace, className = "" }: { wallet: string; trace: TraceState; className?: string }) {
+export function PipelineTrace({
+  wallet,
+  trace,
+  className = "",
+  only,
+}: {
+  wallet: string;
+  trace: TraceState;
+  className?: string;
+  /** Render just one phase: the live console ("live", until it folds) or the folded disclosure ("done"). */
+  only?: "live" | "done";
+}) {
   const reduced = useReducedMotion();
   const [phase, setPhase] = useState<"live" | "flash" | "collapsed">(trace.running ? "live" : "collapsed");
 
@@ -65,9 +76,10 @@ export function PipelineTrace({ wallet, trace, className = "" }: { wallet: strin
   }, [phase]);
 
   if (phase === "collapsed") {
-    if (!trace.steps.length) return null;
+    if (!trace.steps.length || only === "live") return null;
     return <TraceDisclosure trace={trace} className={className} />;
   }
+  if (only === "done") return null;
   return <LiveConsole wallet={wallet} trace={trace} flash={phase === "flash"} animate={!reduced} className={className} />;
 }
 

@@ -9,7 +9,10 @@ const MAX_VISIBLE = 3;
 
 const LIGHT = { danger: "red", watch: "amber", info: "green" } as const;
 
-/** Toasts: top-right on desktop, bottom on phones. Danger stays until dismissed. */
+/**
+ * Toasts: bottom on phones, top-right of the viewport on tablets, top-right of the chart area on
+ * desktop (rendered inside the chart's section). Danger stays until dismissed.
+ */
 export function Toasts({
   alerts,
   onDismiss,
@@ -21,7 +24,7 @@ export function Toasts({
 }) {
   const visible = alerts.slice(-MAX_VISIBLE).reverse();
   return (
-    <div className="pointer-events-none fixed inset-x-3 bottom-3 z-40 flex flex-col-reverse gap-2 md:inset-x-auto md:bottom-auto md:right-5 md:top-5 md:w-[380px] md:flex-col">
+    <div className="pointer-events-none fixed inset-x-3 bottom-3 z-40 flex flex-col-reverse gap-2 md:inset-x-auto md:bottom-auto md:right-5 md:top-5 md:w-[380px] md:flex-col lg:absolute lg:right-4 lg:top-4 lg:w-[360px] lg:z-20">
       {visible.map((a) => (
         <Toast key={a.id} a={a} onDismiss={onDismiss} onAction={onAction} />
       ))}

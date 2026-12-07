@@ -489,9 +489,9 @@ function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId
         </div>
       </div>
 
-      <div className="mt-6 grid gap-6 md:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
-        <section aria-label="Price chart" ref={chartBox}>
-          <div className="h-[380px] overflow-hidden rounded-[14px] border border-line bg-surface md:h-[580px]">
+      <div className="mt-6 grid gap-6 md:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-8">
+        <section aria-label="Price chart" ref={chartBox} className="relative">
+          <div className="h-[380px] md:h-[580px] lg:h-[max(560px,calc(100svh-290px))] overflow-hidden rounded-[14px] border border-line bg-surface">
             <PriceChart
               side={p.side}
               candles={candles}
@@ -507,9 +507,11 @@ function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId
             />
           </div>
           <Legend side={p.side} />
+          {/* desktop: toasts sit top-right of the chart; phones and tablets keep them on the viewport */}
+          <Toasts alerts={muted ? [] : toasts} onDismiss={dismiss} onAction={onAction} />
         </section>
 
-        <aside className="space-y-5">
+        <aside className="space-y-5 lg:sticky lg:top-6 lg:self-start">
           <div className={`rounded-[14px] border bg-surface p-5 ${VERDICT[p.light].border}`}>
             <h2 className="flex items-baseline gap-2.5 font-display text-[30px] italic leading-[1.1] text-petal">
               <StatusShape light={p.light} size={14} className="translate-y-[-3px]" />
@@ -558,7 +560,6 @@ function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId
         </aside>
       </div>
 
-      <Toasts alerts={muted ? [] : toasts} onDismiss={dismiss} onAction={onAction} />
       {sheet !== null && <ReduceSheet wallet={wallet} p={p} fraction={sheet} onClose={() => setSheet(null)} />}
     </>
   );
@@ -654,8 +655,8 @@ export function Skeleton() {
     <div className="animate-pulse" role="status" aria-label="Loading position">
       <div className="h-11 w-48 rounded-md bg-raised" />
       <div className="mt-2 h-11 w-56 rounded-md bg-raised" />
-      <div className="mt-6 grid gap-6 md:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
-        <div className="h-[380px] rounded-[14px] bg-surface md:h-[580px]" />
+      <div className="mt-6 grid gap-6 md:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-8">
+        <div className="h-[380px] md:h-[580px] lg:h-[max(560px,calc(100svh-290px))] rounded-[14px] bg-surface" />
         <div className="h-[420px] rounded-[14px] bg-surface" />
       </div>
     </div>
