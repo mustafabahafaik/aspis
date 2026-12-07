@@ -9,7 +9,8 @@ import { MAX_DETAILED } from "@/lib/limits";
 import { isValidWallet, shortWallet } from "@/lib/format";
 import { PositionCard } from "./PositionCard";
 import { PositionsSkeleton } from "./PositionsSkeleton";
-import { AlertIcon, CheckIcon, CopyIcon, RefreshIcon, ShieldIcon } from "./icons";
+import { CheckIcon, CopyIcon, RefreshIcon } from "./icons";
+import { slant, SlantLabel } from "./Slant";
 
 const REFRESH_MS = 15_000;
 
@@ -26,10 +27,10 @@ export function WalletView() {
     return (
       <StatusPanel
         title="That doesn't look like a Solana address"
-        body="Wallet addresses are base58 and 32–44 characters long."
+        body="Wallet addresses are base58 and 32–44 characters long. Check it, or paste another one."
         action={
-          <Link href="/" className={secondaryBtn}>
-            Try another address
+          <Link href="/start" className={slant("gold")}>
+            <SlantLabel>Check another wallet</SlantLabel>
           </Link>
         }
       />
@@ -120,108 +121,128 @@ function WalletPositions({ wallet }: { wallet: string }) {
   );
   const capped = positions.length > MAX_DETAILED;
 
+  const attention = positions.filter((p) => p.light !== "green").length;
+
   return (
-    <div className="space-y-4">
+    <div>
       <WalletBar
         wallet={wallet}
-        asOf={state.status === "ready" ? state.data.asOf : null}
-        fetchedAt={state.status === "ready" ? attemptAt : null}
+        updatedAt={state.status === "ready" ? state.fetchedAt : null}
+        countdownFrom={state.status === "ready" ? attemptAt : null}
+        summary={state.status === "ready" ? summaryText(positions.length, attention) : null}
         refreshing={refreshing}
         refreshError={refreshError}
         failed={state.status === "error"}
         onRefresh={state.status === "ready" ? refresh : undefined}
       />
 
-      {state.status === "loading" && <PositionsSkeleton />}
+      <div className="mt-6 space-y-5">
+        {state.status === "loading" && <PositionsSkeleton />}
 
-      {state.status === "error" && (
-        <StatusPanel
-          icon={<AlertIcon size={20} className="text-red-300" />}
-          title={state.permanent ? "Invalid wallet address" : "Couldn't load positions"}
-          body={state.message}
-          action={
-            state.permanent ? (
-              <Link href="/" className={secondaryBtn}>
-                Try another address
-              </Link>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setState({ status: "loading" });
-                  setNonce((n) => n + 1);
-                }}
-                className={secondaryBtn}
-              >
-                <RefreshIcon size={15} /> Retry
-              </button>
-            )
-          }
-        />
-      )}
-
-      {state.status === "ready" && (
-        <>
-          {positions.length === 0 ? (
-            <StatusPanel
-              icon={<ShieldIcon size={20} className="text-slate-400" />}
-              title="No open Phoenix positions for this wallet"
-              body="When this wallet opens a perp on Phoenix, its shield will show up here."
-              action={
-                <Link href="/" className={secondaryBtn}>
-                  Check another wallet
+        {state.status === "error" && (
+          <StatusPanel
+            title={state.permanent ? "That isn't a wallet address" : "We couldn't load this wallet"}
+            body={state.message}
+            action={
+              state.permanent ? (
+                <Link href="/start" className={slant("outline")}>
+                  <SlantLabel>Check another wallet</SlantLabel>
                 </Link>
-              }
-            />
-          ) : (
-            <div className="space-y-4">
-              <p className="px-1 text-xs text-slate-500">
-                {positions.length} open position{positions.length === 1 ? "" : "s"} · riskiest first
-                {capped && ` · shield computed for the ${MAX_DETAILED} largest`}
-              </p>
-              {positions.map((p) => (
-                <PositionCard
-                  key={p.id}
-                  p={p}
-                  wallet={wallet}
-                  shieldMissingReason={
-                    capped && !largestIds.has(p.id)
-                      ? `Shield computed for the ${MAX_DETAILED} largest positions.`
-                      : undefined
-                  }
-                />
-              ))}
-            </div>
-          )}
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setState({ status: "loading" });
+                    setNonce((n) => n + 1);
+                  }}
+                  className={slant("gold")}
+                >
+                  <SlantLabel>
+                    <RefreshIcon size={15} /> Try again
+                  </SlantLabel>
+                </button>
+              )
+            }
+          />
+        )}
 
-          {state.data.warnings.length > 0 && <Notes warnings={state.data.warnings} />}
-        </>
-      )}
+        {state.status === "ready" && (
+          <>
+            {positions.length === 0 ? (
+              <StatusPanel
+                title="Nothing to guard here yet"
+                body="This wallet has no perps open on Phoenix right now. When it opens one, its shield shows up here."
+                action={
+                  <Link href="/start" className={slant("outline")}>
+                    <SlantLabel>Check another wallet</SlantLabel>
+                  </Link>
+                }
+              />
+            ) : (
+              <>
+                {capped && (
+                  <p className="text-[13px] text-muted">
+                    The shield is computed for the {MAX_DETAILED} largest positions.
+                  </p>
+                )}
+                {positions.map((p) => (
+                  <PositionCard
+                    key={p.id}
+                    p={p}
+                    wallet={wallet}
+                    shieldMissingReason={
+                      capped && !largestIds.has(p.id)
+                        ? `Aspis computes it for the ${MAX_DETAILED} largest positions.`
+                        : undefined
+                    }
+                  />
+                ))}
+              </>
+            )}
+
+            {state.data.warnings.length > 0 && <Notes warnings={state.data.warnings} />}
+          </>
+        )}
+      </div>
     </div>
   );
 }
 
-const secondaryBtn =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-700 px-4 text-sm font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/40";
+function summaryText(n: number, attention: number): string {
+  if (n === 0) return "No open positions";
+  const head = `${n} position${n === 1 ? "" : "s"}`;
+  if (attention === 0) return n === 1 ? `${head} — safe` : `${head} — all safe`;
+  if (n === 1) return `${head} — needs attention`;
+  return `${head} — ${attention} need${attention === 1 ? "s" : ""} attention`;
+}
 
 function WalletBar({
   wallet,
-  asOf,
-  fetchedAt,
+  updatedAt,
+  countdownFrom,
+  summary,
   refreshing,
   refreshError,
   failed,
   onRefresh,
 }: {
   wallet: string;
-  asOf: string | null;
-  fetchedAt: number | null;
+  updatedAt: number | null;
+  countdownFrom: number | null;
+  summary: string | null;
   refreshing: boolean;
   refreshError: boolean;
   failed: boolean;
   onRefresh?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [now, setNow] = useState<number | null>(null);
+
+  // A live "Updated 12 s ago": tick once a second.
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
   async function copy() {
     try {
@@ -233,76 +254,78 @@ function WalletBar({
     }
   }
 
-  const asOfText = asOf
-    ? new Date(asOf).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
-    : null;
+  const secs = updatedAt != null ? Math.max(0, Math.round(((now ?? updatedAt) - updatedAt) / 1000)) : null;
+  const updated =
+    secs == null ? (failed ? "Not loaded" : "Loading…") : secs < 2 ? "Updated just now" : `Updated ${secs} s ago`;
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60 px-4 py-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[11px] uppercase tracking-wider text-slate-500">Wallet</p>
-          <div className="flex items-center gap-1.5">
-            <span className="font-mono text-base text-slate-100" title={wallet}>
-              {shortWallet(wallet)}
-            </span>
-            <button
-              type="button"
-              onClick={copy}
-              className="grid h-7 w-7 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-800 hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/40"
-              aria-label={copied ? "Copied" : "Copy wallet address"}
-            >
-              {copied ? <CheckIcon size={14} className="text-emerald-400" /> : <CopyIcon size={14} />}
-            </button>
-          </div>
-        </div>
-
+    <section aria-label="Wallet" className="relative">
+      <div className="flex items-center gap-1">
+        <h1 className="font-mono text-[17px] text-petal" title={wallet}>
+          {shortWallet(wallet)}
+        </h1>
         <button
           type="button"
-          onClick={onRefresh}
-          disabled={!onRefresh || refreshing}
-          className="flex items-center gap-2 rounded-lg px-2 py-1 text-right text-xs text-slate-400 transition enabled:hover:bg-slate-800 disabled:cursor-default"
-          aria-label="Refresh now"
+          onClick={copy}
+          className="grid h-11 w-11 place-items-center rounded-lg text-muted transition hover:text-petal"
+          aria-label={copied ? "Copied" : "Copy wallet address"}
         >
-          <span>
-            <span className="block tabular-nums text-slate-300">
-              {asOfText ? `as of ${asOfText}` : failed ? "not loaded" : "loading…"}
-            </span>
-            <span className={`block ${refreshError ? "text-amber-300/80" : "text-slate-500"}`}>
-              {refreshError ? "refresh failed · retrying" : failed ? "use Retry below" : "auto-refresh 15s"}
-            </span>
-          </span>
-          <RefreshIcon size={14} className={refreshing ? "animate-spin text-sky-300" : "text-slate-500"} />
+          {copied ? <CheckIcon size={16} className="text-moss" /> : <CopyIcon size={16} />}
         </button>
       </div>
 
-      {/* Subtle countdown to the next auto-refresh */}
-      {fetchedAt != null && (
-        <div className="absolute inset-x-0 bottom-0 h-0.5 bg-slate-800/60" aria-hidden="true">
+      <p className="font-display text-[34px] italic leading-tight text-petal sm:text-[40px]">
+        {summary ?? (failed ? "Positions unavailable" : "Reading positions…")}
+      </p>
+
+      <div className="mt-1 flex items-center gap-2 text-[13px] text-muted">
+        <span aria-live="off" className="tabular-nums">
+          {updated}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span className={refreshError ? "text-amber" : ""}>
+          {refreshError ? "Last refresh failed, retrying" : "refreshes every 15 s"}
+        </span>
+        {onRefresh && (
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={refreshing}
+            className="-my-3 ml-auto grid h-11 w-11 place-items-center rounded-lg text-muted transition enabled:hover:text-petal"
+            aria-label="Refresh now"
+          >
+            <RefreshIcon size={15} className={refreshing ? "animate-spin text-filigree" : ""} />
+          </button>
+        )}
+      </div>
+
+      {/* Countdown to the next auto-refresh */}
+      {countdownFrom != null && (
+        <div className="mt-3 h-px bg-line" aria-hidden="true">
           <div
-            key={fetchedAt}
-            className="refresh-countdown h-full bg-sky-400/50"
+            key={countdownFrom}
+            className="refresh-countdown h-full bg-filigree/60"
             style={{ animationDuration: `${REFRESH_MS}ms` }}
           />
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
 /** API warnings, collapsed by default. */
 function Notes({ warnings }: { warnings: string[] }) {
   return (
-    <details className="group rounded-xl border border-slate-800 bg-slate-900/40 text-xs text-slate-400">
-      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-slate-400 hover:text-slate-200 [&::-webkit-details-marker]:hidden">
+    <details className="group rounded-[12px] border border-line bg-surface text-[13px] text-muted">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 text-muted hover:text-petal [&::-webkit-details-marker]:hidden">
         <span>
-          Notes <span className="tabular-nums text-slate-500">({warnings.length})</span>
+          Notes <span className="tabular-nums">({warnings.length})</span>
         </span>
         <span aria-hidden="true" className="transition-transform group-open:rotate-180">
           ▾
         </span>
       </summary>
-      <ul className="space-y-1.5 border-t border-slate-800 px-4 py-3">
+      <ul className="space-y-1.5 border-t border-line px-4 py-3">
         {warnings.map((w, i) => (
           <li key={i} className="leading-snug">
             {w}
@@ -313,23 +336,12 @@ function Notes({ warnings }: { warnings: string[] }) {
   );
 }
 
-function StatusPanel({
-  icon,
-  title,
-  body,
-  action,
-}: {
-  icon?: ReactNode;
-  title: string;
-  body: string;
-  action?: ReactNode;
-}) {
+function StatusPanel({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/60 px-5 py-8 text-center">
-      {icon && <div className="mx-auto mb-3 grid h-10 w-10 place-items-center rounded-full bg-slate-800">{icon}</div>}
-      <h2 className="text-base font-semibold text-slate-100">{title}</h2>
-      <p className="mx-auto mt-1 max-w-xs text-sm text-slate-400">{body}</p>
-      {action && <div className="mt-5">{action}</div>}
+    <div className="rounded-[14px] border border-line bg-surface px-5 py-8 text-center">
+      <h2 className="font-display text-[28px] italic leading-tight text-petal">{title}</h2>
+      <p className="mx-auto mt-2 max-w-sm text-[15px] leading-relaxed text-muted">{body}</p>
+      {action && <div className="mt-6">{action}</div>}
     </div>
   );
 }

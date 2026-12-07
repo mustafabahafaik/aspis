@@ -7,7 +7,7 @@
  *  - exit:   slippage cost of closing the position right now
  * plus funding in dollars per day, a traffic light and a one-line explanation.
  */
-import type { AspisPosition, Light } from "@/types/aspis";
+import type { AspisPosition, Light, ShieldWall } from "@/types/aspis";
 
 export type Level = [price: number, size: number];
 export interface Book {
@@ -88,6 +88,53 @@ export function shield(book: Book, side: "long" | "short", liq: number | null): 
   const liqDistPct = (Math.abs(mid - liq) / mid) * 100;
   const bookExhausted = bookCoversPct !== null && liqDistPct > bookCoversPct;
   return { usdToLiq: Math.round(usd), bookExhausted, bookCoversPct };
+}
+
+const WALL_BUCKETS = 32;
+const sig = (n: number) => Number(n.toPrecision(6));
+
+/**
+ * The Shield wall: the same book walk as shield(), bucketed. Splits the price range from mid to the
+ * liquidation price (or to where the dense visible book ends, if that comes first or there is no
+ * liquidation price) into equal buckets and sums the resting dollar notional in each. Stray orders
+ * past the dense book's end are left out. burstReachPrice is where cumulative liquidity from mid
+ * first covers `burstUsd`; if the whole range holds less than the burst, it is the far end of the range.
+ */
+export function shieldWall(
+  book: Book,
+  side: "long" | "short",
+  liq: number | null,
+  burstUsd: number | null,
+  buckets = WALL_BUCKETS,
+): ShieldWall | null {
+  const levels = side === "long" ? book.bids : book.asks;
+  const mid = book.mid;
+  if (!mid || levels.length === 0) return null;
+  const dir = side === "long" ? -1 : 1; // which way the price moves toward liquidation
+  const reachPct = denseReachPct(levels, mid);
+  const edge = reachPct !== null ? mid * (1 + (dir * reachPct) / 100) : null;
+  if (liq !== null && (liq - mid) * dir <= 0) return null; // already through liquidation
+  const bookEndsFirst = liq !== null && edge !== null && Math.abs(edge - mid) < Math.abs(liq - mid);
+  const end = bookEndsFirst ? edge : (liq ?? edge);
+  if (end === null || end === mid) return null;
+
+  const span = Math.abs(end - mid);
+  const usd = new Array<number>(buckets).fill(0);
+  let cum = 0;
+  let burstReachPrice: number | null = null;
+  for (const [p, q] of levels) {
+    const dist = (p - mid) * dir; // levels are sorted outward from mid
+    if (dist > span) break;
+    const i = Math.min(buckets - 1, Math.max(0, Math.floor((Math.max(0, dist) / span) * buckets)));
+    usd[i] += p * q;
+    cum += p * q;
+    if (burstReachPrice === null && burstUsd && cum >= burstUsd) burstReachPrice = sig(p);
+  }
+  if (burstReachPrice === null && burstUsd) burstReachPrice = sig(end);
+
+  const prices = Array.from({ length: buckets + 1 }, (_, i) => sig(mid + (dir * span * i) / buckets));
+  const bookEndPrice = bookEndsFirst ? sig(end) : null;
+  return { prices, usd: usd.map((u) => Math.round(u)), burstReachPrice, bookEndPrice };
 }
 
 /**

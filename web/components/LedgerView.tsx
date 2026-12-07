@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { HorizonOutcome, PublicLedger, PublicLedgerEvent, Rate } from "@/lib/ledger";
-import type { Light } from "@/types/aspis";
-import { AlertIcon, ExternalIcon } from "./icons";
+import { ExternalIcon } from "./icons";
+import { StatusShape, StatusTag, VERDICT } from "./Status";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 const REFRESH_MS = 60_000;
@@ -80,9 +80,9 @@ export function LedgerView() {
   if (state.status === "loading") return <LedgerSkeleton />;
   if (state.status === "error") {
     return (
-      <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/60 p-6 text-center">
-        <AlertIcon size={20} className="mx-auto text-slate-400" />
-        <p className="mt-3 text-[15px] text-slate-300">{state.message}</p>
+      <div className="mt-6 rounded-[14px] border border-line bg-surface p-6 text-center">
+        <p className="font-display text-[26px] italic leading-tight text-petal">The ledger didn&apos;t load</p>
+        <p className="mt-2 text-[15px] text-muted">{state.message} It retries on its own every minute.</p>
       </div>
     );
   }
@@ -96,21 +96,21 @@ export function LedgerView() {
 
   return (
     <>
-      <p className="mt-2 text-xs text-slate-500">
-        Updated {timeLabel(data.generatedAt)} · resolver runs every 5 minutes
+      <p className="mt-3 text-[13px] text-muted">
+        Updated {timeLabel(data.generatedAt)} · outcomes resolve every 5 minutes
       </p>
       {data.stale && (
-        <p role="status" className="mt-2 rounded-lg border border-amber-400/30 px-3 py-2 text-xs text-amber-200">
+        <p role="status" className="mt-2 rounded-[10px] border border-amber/40 px-3 py-2 text-[13px] text-amber">
           The ledger source is temporarily unreachable; showing the last copy we have.
         </p>
       )}
       <Stats data={data} />
 
-      <div role="group" aria-label="Filter events" className="mt-6 flex gap-2">
+      <div role="group" aria-label="Filter events" className="mt-8 flex flex-wrap gap-2">
         {(
           [
             ["all", "All"],
-            ["red", "Red only"],
+            ["red", "Danger only"],
             ["liquidated", "Liquidated"],
           ] as const
         ).map(([key, label]) => (
@@ -122,13 +122,13 @@ export function LedgerView() {
               setFilter(key);
               setShown(PAGE);
             }}
-            className={`rounded-full border px-3 py-1.5 text-sm transition ${
+            className={`inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-[14px] transition ${
               filter === key
-                ? "border-sky-400/60 bg-sky-400/10 text-sky-200"
-                : "border-slate-800 bg-slate-900/60 text-slate-400 hover:text-slate-200"
+                ? "border-filigree/70 bg-filigree/10 text-petal"
+                : "border-line bg-surface text-muted hover:text-petal"
             }`}
           >
-            {label} <span className="tabular-nums text-slate-500">{counts[key]}</span>
+            {label} <span className="tabular-nums text-muted">{counts[key]}</span>
           </button>
         ))}
       </div>
@@ -139,29 +139,31 @@ export function LedgerView() {
         ))}
       </ol>
       {!filtered.length && (
-        <p className="mt-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-5 text-sm text-slate-400">
-          {filter === "liquidated" ? "No liquidations among the alerted positions so far." : "No events here yet."}
+        <p className="mt-4 rounded-[14px] border border-line bg-surface p-5 text-[15px] text-muted">
+          {filter === "liquidated"
+            ? "No liquidations among the alerted positions so far."
+            : "No alerts here yet. They appear as the Telegram bot and the radar raise them."}
         </p>
       )}
       {filtered.length > shown && (
         <button
           type="button"
           onClick={() => setShown((n) => n + PAGE)}
-          className="mt-3 w-full rounded-xl border border-slate-800 bg-slate-900/60 py-2.5 text-sm text-slate-300 hover:text-slate-100"
+          className="mt-3 h-11 w-full rounded-[10px] border border-line bg-surface text-[14px] text-petal hover:border-filigree/60"
         >
           Show {Math.min(PAGE, filtered.length - shown)} more
         </button>
       )}
 
       {data.method.length > 0 && (
-        <details className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/40 p-4 text-sm text-slate-400">
-          <summary className="cursor-pointer text-slate-300">How outcomes are computed</summary>
+        <details className="mt-8 rounded-[14px] border border-line bg-surface p-4 text-[14px] text-muted">
+          <summary className="flex min-h-11 cursor-pointer items-center text-petal">How outcomes are computed</summary>
           <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed">
             {data.method.map((m) => (
               <li key={m}>{m}</li>
             ))}
             <li>
-              Header percentages count red events only; an event enters a percentage once its outcome is resolved.
+              Header percentages count Danger events only; an event enters a percentage once its outcome is resolved.
               “Moved further toward liquidation” means the mark price 1 hour after the alert was on the
               liquidation side of the price at the alert. Positions whose status is unknown are left out of the
               liquidation rate.
@@ -177,133 +179,122 @@ export function LedgerView() {
 
 function Stats({ data }: { data: PublicLedger }) {
   const s = data.stats;
+  const moved = s.redMovedTowardLiq;
+  const liq = s.redLiquidated;
   return (
-    <section aria-label="Summary" className="mt-5 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-      <div className="flex items-baseline justify-between gap-3">
-        <div>
-          <p className="text-3xl font-semibold tabular-nums text-slate-50">{s.total}</p>
-          <p className="text-sm text-slate-400">events recorded</p>
-        </div>
-        <p className="text-right text-xs leading-relaxed text-slate-500">
-          Telegram <span className="tabular-nums text-slate-300">{s.bySource.telegram}</span>
-          <br />
-          Radar <span className="tabular-nums text-slate-300">{s.bySource.radar}</span>
-        </p>
-      </div>
-      <div className="mt-4 flex gap-4 text-sm text-slate-300">
+    <section aria-label="Summary" className="mt-5 rounded-[14px] border border-line bg-surface p-5 sm:p-6">
+      <p className="font-display text-[34px] italic leading-tight text-petal">
+        {s.total} alert{s.total === 1 ? "" : "s"} recorded
+      </p>
+      <p className="mt-1 text-[14px] text-muted">
+        {s.bySource.telegram} from the Telegram bot, {s.bySource.radar} from the radar.
+      </p>
+      <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[14px] text-petal">
         {(["red", "amber", "green"] as const).map((l) => (
-          <span key={l} className="flex items-center gap-1.5">
-            <Dot light={l} />
+          <li key={l} className="flex items-center gap-1.5">
+            <StatusShape light={l} size={10} />
             <span className="tabular-nums">{s.byLight[l]}</span>
-            <span className="text-slate-500">{l}</span>
-          </span>
+            <span className="text-muted">{VERDICT[l].word}</span>
+          </li>
         ))}
-      </div>
-      <div className="mt-5 grid grid-cols-2 gap-3 border-t border-slate-800 pt-4">
-        <RateStat label="Red events that moved further toward liquidation within 1 h" rate={s.redMovedTowardLiq} />
-        <RateStat label="Red events liquidated within 1 h" rate={s.redLiquidated} />
+      </ul>
+      <div className="mt-5 space-y-3 border-t border-line pt-4 text-[15px] leading-relaxed text-petal">
+        <p>
+          {moved.n < MIN_N ? (
+            <>
+              Too early to say how often Danger alerts kept moving toward liquidation{" "}
+              <span className="tabular-nums text-muted">(n = {moved.n})</span>.
+            </>
+          ) : (
+            <>
+              <strong className="font-bold tabular-nums">{rate(moved)}</strong> of Danger alerts moved further toward
+              liquidation within an hour <span className="tabular-nums text-muted">({moved.hits} of n = {moved.n})</span>.
+            </>
+          )}
+        </p>
+        <p>
+          {liq.n < MIN_N ? (
+            <>
+              Too early to say how many Danger alerts ended in liquidation{" "}
+              <span className="tabular-nums text-muted">(n = {liq.n})</span>.
+            </>
+          ) : (
+            <>
+              <strong className="font-bold tabular-nums">{rate(liq)}</strong> of Danger alerts were liquidated within an
+              hour <span className="tabular-nums text-muted">({liq.hits} of n = {liq.n})</span>.
+            </>
+          )}
+        </p>
       </div>
     </section>
   );
 }
 
-function RateStat({ label, rate }: { label: string; rate: Rate }) {
-  const early = rate.n < MIN_N;
-  return (
-    <div>
-      {early ? (
-        <p className="text-sm font-medium text-slate-300">
-          Too early to tell <span className="tabular-nums text-slate-500">(n = {rate.n})</span>
-        </p>
-      ) : (
-        <p className="text-xl font-semibold tabular-nums text-slate-50">
-          {Math.round((rate.hits / rate.n) * 100)}%{" "}
-          <span className="text-sm font-normal text-slate-500">
-            ({rate.hits} of n = {rate.n})
-          </span>
-        </p>
-      )}
-      <p className="mt-1 text-xs leading-snug text-slate-400">{label}</p>
-    </div>
-  );
-}
+const rate = (r: Rate) => `${Math.round((r.hits / r.n) * 100)}%`;
 
 // ---------- timeline ----------
-
-const LIGHT_DOT: Record<Light, string> = { red: "bg-red-500", amber: "bg-amber-400", green: "bg-emerald-500" };
-
-function Dot({ light }: { light: Light }) {
-  return <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 rounded-full ${LIGHT_DOT[light]}`} />;
-}
 
 function EventCard({ e }: { e: PublicLedgerEvent }) {
   const closest = e.outcome.h1?.minDistanceToLiqPct ?? e.outcome.m15?.minDistanceToLiqPct ?? null;
   return (
-    <li className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-      <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-        <time dateTime={e.ts} className="tabular-nums">
-          {timeLabel(e.ts)}
-        </time>
-        <span
-          className={`rounded-full px-2 py-0.5 font-medium ${
-            e.source === "telegram" ? "bg-sky-400/10 text-sky-300" : "bg-slate-800 text-slate-300"
-          }`}
-        >
-          {e.source === "telegram" ? "Telegram" : "Radar"}
+    <li className="rounded-[14px] border border-line bg-surface p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-2 text-[13px] text-muted">
+        <StatusTag light={e.light} />
+        <span>
+          <time dateTime={e.ts} className="tabular-nums">
+            {timeLabel(e.ts)}
+          </time>{" "}
+          · {e.source === "telegram" ? "Telegram" : "Radar"}
         </span>
       </div>
-      <div className="mt-2 flex items-center gap-2">
-        <Dot light={e.light} />
-        <span className="sr-only">{e.light} light</span>
-        <p className="text-[15px] font-medium text-slate-100">
-          {e.symbol} {e.side}
-        </p>
-        <span className="font-mono text-xs text-slate-500">{e.wallet}</span>
-      </div>
-      <p className="mt-1 text-sm text-slate-400">
+      <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-[16px] font-semibold text-petal">
+        {e.symbol} {e.side}
+        <span className="font-mono text-[13px] font-normal text-muted">{e.wallet}</span>
+      </p>
+      <p className="mt-0.5 text-[14px] text-muted">
         {e.distanceToLiqPct !== null ? (
           <>
-            <span className="tabular-nums text-slate-200">{fmtPct(e.distanceToLiqPct, 2)}</span> from liquidation at
-            alert
+            <span className="font-semibold tabular-nums text-petal">{fmtPct(e.distanceToLiqPct, 2)}</span> from
+            liquidation at the alert
           </>
         ) : e.trigger === "liquidated" ? (
           "Liquidation alert"
         ) : (
           "Distance not recorded"
         )}
-        {e.level !== null && <span className="text-slate-500"> · crossed {e.level}%</span>}
+        {e.level !== null && <> · crossed {e.level}%</>}
       </p>
 
       <div className="mt-3 flex flex-wrap gap-1.5">
-        <HorizonChip label="+15m" h={e.outcome.m15} />
-        <HorizonChip label="+1h" h={e.outcome.h1} />
+        <HorizonChip label="After 15 min" h={e.outcome.m15} />
+        <HorizonChip label="After 1 h" h={e.outcome.h1} />
         <StatusChip e={e} />
         {closest !== null && (
           <Chip tone={closest <= 0 ? "bad" : "plain"}>
-            Closest: {closest <= 0 ? "reached liq. price" : `${fmtPct(closest)} from liquidation`}
+            Closest: {closest <= 0 ? "reached the liquidation price" : `${fmtPct(closest)} from liquidation`}
           </Chip>
         )}
       </div>
 
-      <details className="mt-3 text-xs text-slate-500">
-        <summary className="cursor-pointer select-none hover:text-slate-300">Raw numbers</summary>
-        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
+      <details className="mt-2 text-[13px] text-muted">
+        <summary className="flex min-h-11 cursor-pointer select-none items-center hover:text-petal">Raw numbers</summary>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
           <dt>Mark at alert</dt>
-          <dd className="text-slate-300">{fmtPrice(e.markPrice)}</dd>
+          <dd className="text-petal">{fmtPrice(e.markPrice)}</dd>
           <dt>Liquidation price</dt>
-          <dd className="text-slate-300">{fmtPrice(e.liqPrice)}</dd>
+          <dd className="text-petal">{fmtPrice(e.liqPrice)}</dd>
           {e.outcome.m15 && <HorizonRows label="+15m" h={e.outcome.m15} />}
           {e.outcome.h1 && <HorizonRows label="+1h" h={e.outcome.h1} />}
           {e.outcome.status && (
             <>
               <dt>Status</dt>
-              <dd className="text-slate-300">{e.outcome.status.evidence}</dd>
+              <dd className="text-petal">{e.outcome.status.evidence}</dd>
             </>
           )}
           {e.outcome.status?.liquidation && (
             <>
               <dt>Liquidation</dt>
-              <dd className="text-slate-300">
+              <dd className="text-petal">
                 {timeLabel(e.outcome.status.liquidation.at)} at {fmtPrice(e.outcome.status.liquidation.price)}
                 {e.outcome.status.liquidation.positionClosed === false ? " (partial)" : ""}
               </dd>
@@ -317,7 +308,7 @@ function EventCard({ e }: { e: PublicLedgerEvent }) {
           href={`https://explorer.solana.com/tx/${e.proof.signature}?cluster=devnet`}
           target="_blank"
           rel="noreferrer"
-          className="mt-2 inline-flex items-center gap-1 text-xs text-sky-300 hover:text-sky-200"
+          className="inline-flex h-11 items-center gap-1 text-[13px] font-semibold text-steel underline decoration-steel/40 underline-offset-4 hover:decoration-steel"
         >
           Verified on-chain (Solana devnet) <ExternalIcon size={12} />
         </a>
@@ -330,11 +321,11 @@ function HorizonRows({ label, h }: { label: string; h: HorizonOutcome }) {
   return (
     <>
       <dt>Price {label}</dt>
-      <dd className="text-slate-300">
+      <dd className="text-petal">
         {fmtPrice(h.price)} {h.priceSource === "recorded" ? "(recorded feed)" : "(1m candle)"}
       </dd>
       <dt>Worst by {label}</dt>
-      <dd className="text-slate-300">
+      <dd className="text-petal">
         {fmtPrice(h.worstPrice)} ({signed(h.worstAdverseMovePct)} adverse)
       </dd>
     </>
@@ -362,22 +353,22 @@ function StatusChip({ e }: { e: PublicLedgerEvent }) {
 
 type Tone = "plain" | "warn" | "bad" | "pending";
 const TONE: Record<Tone, string> = {
-  plain: "border-slate-700/80 text-slate-300",
-  warn: "border-amber-400/30 text-amber-200",
-  bad: "border-red-500/40 bg-red-500/10 text-red-200",
-  pending: "border-dashed border-slate-700 text-slate-500",
+  plain: "border-line text-petal",
+  warn: "border-amber/50 text-amber",
+  bad: "border-rose/60 bg-rose/10 text-rose",
+  pending: "border-dashed border-line text-muted",
 };
 
 function Chip({ tone, children }: { tone: Tone; children: ReactNode }) {
-  return <span className={`rounded-lg border px-2 py-1 text-xs tabular-nums ${TONE[tone]}`}>{children}</span>;
+  return <span className={`rounded-full border px-2.5 py-1 text-[12.5px] tabular-nums ${TONE[tone]}`}>{children}</span>;
 }
 
 function LedgerSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading ledger" className="mt-5 space-y-3">
-      <div className="h-44 animate-pulse rounded-2xl bg-slate-900/80" />
+      <div className="h-44 animate-pulse rounded-[14px] bg-surface" />
       {[0, 1, 2].map((i) => (
-        <div key={i} className="h-32 animate-pulse rounded-2xl bg-slate-900/60" />
+        <div key={i} className="h-32 animate-pulse rounded-[14px] bg-surface" />
       ))}
     </div>
   );

@@ -10,6 +10,7 @@ import {
   fundingPerDay,
   normalizeBook,
   shield,
+  shieldWall,
   solflareUrl,
   trafficLight,
 } from "@/lib/engine";
@@ -100,7 +101,7 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
 
   const out: AspisPosition[] = [];
   for (const r of rows) {
-    let sh: AspisPosition["shield"] = { usdToLiq: null, bookExhausted: false, bookCoversPct: null, biggestBurstUsd: null, ratio: null };
+    let sh: AspisPosition["shield"] = { usdToLiq: null, bookExhausted: false, bookCoversPct: null, biggestBurstUsd: null, ratio: null, wall: null };
     let ex: AspisPosition["exit"] = { slippagePct: null, slippageUsd: null };
     if (r.detailed) {
       try {
@@ -112,7 +113,7 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
         // once it is gone nothing visible stands in the way, so the burst
         // comparison holds even when the book thins out before liq.
         const ratio = s.usdToLiq !== null && burst ? Math.round((s.usdToLiq / burst) * 10) / 10 : null;
-        sh = { ...s, biggestBurstUsd: burst, ratio };
+        sh = { ...s, biggestBurstUsd: burst, ratio, wall: shieldWall(book, r.side, r.liqPrice, burst) };
         const e = exitCost(book, r.side, r.sizeBase);
         ex = { slippagePct: e.slippagePct, slippageUsd: e.slippageUsd };
         if (!e.filledAll && e.slippagePct !== null) warnings.push(`${r.symbol}: visible book too thin to close the whole position at once.`);

@@ -1,16 +1,18 @@
 import Link from "next/link";
-import { Logo } from "./Logo";
 
+/** Header for the inner pages: the brush wordmark (home) and two quiet links. */
 export function SiteHeader() {
   return (
-    <header className="flex items-center justify-between py-4">
-      <Logo />
-      <nav className="flex items-center gap-1 text-sm">
-        <Link
-          href="/ledger"
-          className="rounded-lg px-3 py-1.5 text-slate-400 transition hover:bg-slate-900 hover:text-slate-200"
-        >
-          Alert ledger
+    <header className="flex items-center justify-between py-4 sm:py-6">
+      <Link href="/" className="font-brush text-[34px] leading-none text-petal" aria-label="Aspis home">
+        Aspis
+      </Link>
+      <nav aria-label="Main" className="flex items-center text-[14px]">
+        <Link href="/start" className="inline-flex h-11 items-center px-3 text-muted transition hover:text-petal">
+          Check a wallet
+        </Link>
+        <Link href="/ledger" className="-mr-3 inline-flex h-11 items-center px-3 text-muted transition hover:text-petal">
+          Ledger
         </Link>
       </nav>
     </header>

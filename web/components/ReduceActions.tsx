@@ -14,6 +14,7 @@ import {
   type WalletName,
 } from "@/lib/wallet";
 import { AlertIcon, CheckIcon, ExternalIcon } from "./icons";
+import { slant, SlantLabel } from "./Slant";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 /** Re-simulate before signing if the preview is older than this. */
@@ -25,18 +26,11 @@ export function ReduceActions({ wallet, p }: { wallet: string; p: AspisPosition 
   const [open, setOpen] = useState<Fraction | null>(null);
   return (
     <>
-      <div className="grid grid-cols-2 gap-2">
-        {([0.25, 0.5] as const).map((f) => (
-          <button
-            key={f}
-            type="button"
-            onClick={() => setOpen(f)}
-            className="h-11 w-full rounded-xl border border-slate-700 text-sm font-medium text-slate-200 transition hover:border-slate-500 hover:bg-slate-800/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-          >
-            Reduce {f * 100}%
-          </button>
-        ))}
-      </div>
+      {([0.25, 0.5] as const).map((f) => (
+        <button key={f} type="button" onClick={() => setOpen(f)} className={slant(f === 0.25 ? "gold" : "outline", "card")}>
+          <SlantLabel>Reduce {f * 100}%</SlantLabel>
+        </button>
+      ))}
       {open !== null && <ReduceSheet wallet={wallet} p={p} fraction={open} onClose={() => setOpen(null)} />}
     </>
   );
@@ -147,7 +141,7 @@ function ReduceSheet({
       <button
         type="button"
         aria-label="Close preview"
-        className="absolute inset-0 bg-black/70 backdrop-blur-[2px]"
+        className="absolute inset-0 bg-night/80 backdrop-blur-[2px]"
         onClick={() => step.kind !== "signing" && onClose()}
       />
       <div
@@ -156,18 +150,21 @@ function ReduceSheet({
         aria-modal="true"
         aria-labelledby="reduce-title"
         tabIndex={-1}
-        className="relative max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-slate-800 bg-[#0b111c] p-5 pb-8 shadow-2xl outline-none sm:max-w-md sm:rounded-3xl sm:pb-6"
+        className="relative max-h-[92vh] w-full overflow-y-auto rounded-t-[20px] border border-line bg-raised p-5 pb-8 font-ui text-petal shadow-2xl outline-none sm:max-w-[520px] sm:rounded-[20px] sm:p-6"
       >
-        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-700 sm:hidden" aria-hidden="true" />
+        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line sm:hidden" aria-hidden="true" />
         <div className="flex items-start justify-between gap-3">
-          <h2 id="reduce-title" className="text-lg font-semibold tracking-tight text-slate-50">
-            Preview: reduce {p.symbol} {sideWord} by {fraction * 100}%
-          </h2>
+          <div>
+            <h2 id="reduce-title" className="font-display text-[30px] italic leading-tight text-petal">
+              Reduce {p.symbol} {sideWord} by {fraction * 100}%
+            </h2>
+            <p className="mt-1 text-[14px] text-muted">A preview. Nothing is sent until you sign in your wallet.</p>
+          </div>
           <button
             type="button"
             onClick={onClose}
             disabled={step.kind === "signing"}
-            className="-mr-1 rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-800 hover:text-slate-200 disabled:opacity-40"
+            className="-mr-2 inline-flex h-11 shrink-0 items-center rounded-lg px-3 text-[14px] text-muted transition hover:text-petal disabled:opacity-40"
           >
             Close
           </button>
@@ -175,17 +172,17 @@ function ReduceSheet({
 
         {load.status === "loading" && (
           <div aria-busy="true" className="mt-5 space-y-3">
-            <p className="text-sm text-slate-400">Walking the order book and simulating on Solana mainnet…</p>
+            <p className="text-[14px] text-muted">Walking the order book and simulating on Solana mainnet…</p>
             {[0, 1, 2].map((i) => (
-              <div key={i} className="h-16 animate-pulse rounded-2xl bg-slate-900" />
+              <div key={i} className="h-16 animate-pulse rounded-[12px] bg-surface" />
             ))}
           </div>
         )}
 
         {load.status === "error" && (
-          <div className="mt-5 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 text-sm text-slate-300">
+          <div className="mt-5 rounded-[12px] border border-line bg-surface p-4 text-[14px] text-petal">
             <p>{load.message}</p>
-            <button type="button" onClick={refresh} className="mt-3 text-sky-300 hover:text-sky-200">
+            <button type="button" onClick={refresh} className="mt-1 inline-flex h-11 items-center font-semibold text-steel underline underline-offset-4 hover:text-petal">
               Try again
             </button>
           </div>
@@ -212,7 +209,7 @@ function ReduceSheet({
           />
         )}
 
-        <p className="mt-6 text-center text-[11px] leading-relaxed text-slate-500">
+        <p className="mt-6 text-center text-[12px] leading-relaxed text-muted">
           Information, not financial advice. Aspis never holds your funds or keys.
         </p>
       </div>
@@ -220,11 +217,14 @@ function ReduceSheet({
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <section className="mt-4 rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
-      <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500">{title}</h3>
-      <div className="mt-2 space-y-1.5 text-sm text-slate-200">{children}</div>
+    <section className="mt-4 rounded-[12px] border border-line bg-surface p-4">
+      <h3 className="text-[15px] font-bold text-petal">
+        {title}
+        {note && <span className="font-normal text-muted"> · {note}</span>}
+      </h3>
+      <div className="mt-2 space-y-1.5 text-[14px] text-petal">{children}</div>
     </section>
   );
 }
@@ -232,10 +232,17 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Row({ k, v }: { k: string; v: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <span className="text-slate-400">{k}</span>
+      <span className="text-muted">{k}</span>
       <span className="text-right tabular-nums">{v}</span>
     </div>
   );
+}
+
+/** Liquidation price after the reduce is an improvement when it moves away from the mark (or disappears). */
+function liqImproves(side: "long" | "short", before: number | null, after: number | null): boolean {
+  if (before === null) return false;
+  if (after === null) return true;
+  return side === "long" ? after < before : after > before;
 }
 
 function ago(iso: string, now: number) {
@@ -267,13 +274,13 @@ function PreviewBody({
       <Section title="What it does">
         <p className="leading-relaxed">{d.order.description}</p>
         {d.order.priceLimit !== null && (
-          <p className="text-xs text-slate-400">
+          <p className="text-[13px] text-muted">
             Price protection: it won&apos;t fill {d.order.action === "sell" ? "below" : "above"} {price(d.order.priceLimit)}.
           </p>
         )}
       </Section>
 
-      <Section title="Expected fill (live order book)">
+      <Section title="Expected fill" note="live order book">
         {d.fill ? (
           <>
             <Row k="Average price" v={price(d.fill.avgPrice)} />
@@ -290,62 +297,93 @@ function PreviewBody({
               }
             />
             {fee && fee.accountMultiplier !== 1 && (
-              <p className="text-xs text-slate-400">
+              <p className="text-[13px] text-muted">
                 Market fee {pct(fee.marketTakerRate * 100, 4)} × {fee.accountMultiplier} (this account&apos;s fee multiplier on Phoenix).
               </p>
             )}
             <Row k="Aspis fee" v="$0" />
             <Row k="Network fee" v={`≈ ${d.networkFeeSol.toFixed(6)} SOL`} />
             {!d.fill.bookCoversOrder && (
-              <p className="text-xs text-amber-200">
+              <p className="text-[13px] text-amber">
                 The visible book can&apos;t absorb the whole order; the simulation below shows whether it would go through.
               </p>
             )}
           </>
         ) : (
-          <p className="text-slate-400">The order book is unavailable right now.</p>
+          <p className="text-muted">The order book is unavailable right now.</p>
         )}
-        <p className="pt-1 text-xs text-slate-500">Aspis charges no fee on reduce orders.</p>
+        <p className="pt-1 text-[13px] text-muted">Aspis charges no fee on reduce orders.</p>
       </Section>
 
       <Section title="Position after">
-        <Row k="Size" v={`${d.before.sizeBase} → ${d.after.sizeBase} ${unit}`} />
-        <Row k="Notional" v={`${usdExact(d.before.notionalUsd)} → ${usdExact(d.after.notionalUsd)}`} />
+        <Row k="Size" v={<>{d.before.sizeBase} → <span className="text-moss">{d.after.sizeBase} {unit}</span></>} />
+        <Row
+          k="Notional"
+          v={<>{usdExact(d.before.notionalUsd)} → <span className="text-moss">{usdExact(d.after.notionalUsd)}</span></>}
+        />
         {d.after.liqPriceVerified ? (
           <Row
             k="Liquidation price"
-            v={`${d.before.liqPrice !== null ? price(d.before.liqPrice) : "none"} → ${
-              d.after.liqPrice !== null ? price(d.after.liqPrice) : "none"
-            }`}
+            v={
+              <>
+                {d.before.liqPrice !== null ? price(d.before.liqPrice) : "none"} →{" "}
+                <span className={liqImproves(d.side, d.before.liqPrice, d.after.liqPrice) ? "text-moss" : ""}>
+                  {d.after.liqPrice !== null ? price(d.after.liqPrice) : "none"}
+                </span>
+              </>
+            }
           />
         ) : null}
-        <p className="text-xs text-slate-400">{d.after.liqNote}</p>
+        <p className="text-[13px] text-muted">{d.after.liqNote}</p>
       </Section>
 
       <section
         aria-live="polite"
-        className={`mt-4 rounded-2xl border p-4 text-sm ${
+        className={`mt-5 rounded-[14px] border p-5 ${
           sim.status === "ok"
-            ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-100"
+            ? "border-moss/60 bg-moss/10"
             : sim.status === "failed"
-              ? "border-red-500/40 bg-red-500/10 text-red-100"
-              : "border-slate-800 bg-slate-900/50 text-slate-300"
+              ? "border-rose/60 bg-rose/10"
+              : "border-line bg-surface"
         }`}
       >
+        <h3 className="text-[15px] font-bold text-petal">Mainnet simulation</h3>
         {sim.status === "ok" && (
-          <p>
-            Simulated on Solana mainnet {ago(sim.at, now)}: ✅ would succeed
-            {sim.unitsConsumed !== null && ` (${sim.unitsConsumed.toLocaleString("en-US")} compute units)`}.
-          </p>
+          <>
+            <p className="mt-2 flex items-center gap-3 font-display text-[34px] italic leading-none text-moss">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-moss text-night" aria-hidden="true">
+                <CheckIcon size={20} strokeWidth={3} />
+              </span>
+              Would succeed
+            </p>
+            <p className="mt-3 text-[14px] text-petal">
+              The exact transaction ran against Solana mainnet {ago(sim.at, now)}
+              {sim.unitsConsumed !== null && ` and used ${sim.unitsConsumed.toLocaleString("en-US")} compute units`}.
+            </p>
+          </>
         )}
         {sim.status === "failed" && (
-          <p>
-            Simulated on Solana mainnet {ago(sim.at, now)}: ❌ would fail: {sim.reason}
-          </p>
+          <>
+            <p className="mt-2 flex items-center gap-3 font-display text-[34px] italic leading-none text-rose">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-rose text-night" aria-hidden="true">
+                <AlertIcon size={18} strokeWidth={2.5} />
+              </span>
+              Would fail
+            </p>
+            <p className="mt-3 text-[14px] text-petal">
+              Simulated on Solana mainnet {ago(sim.at, now)}: {sim.reason}
+            </p>
+          </>
         )}
-        {sim.status === "unavailable" && <p>Simulation unavailable right now.</p>}
+        {sim.status === "unavailable" && (
+          <p className="mt-2 font-display text-[26px] italic leading-tight text-muted">Simulation unavailable right now</p>
+        )}
         {step.kind !== "signing" && (
-          <button type="button" onClick={onRefresh} className="mt-2 text-xs text-sky-300 hover:text-sky-200">
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="mt-1 inline-flex h-11 items-center text-[14px] font-semibold text-steel underline decoration-steel/40 underline-offset-4 hover:decoration-steel"
+          >
             Refresh preview
           </button>
         )}
@@ -379,14 +417,12 @@ function SignSection({
     return () => clearTimeout(t);
   }, []);
   const canSign = d.simulation.status === "ok" && !!d.transaction;
-  const primary =
-    "flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-sky-400 text-sm font-semibold text-slate-950 transition hover:bg-sky-300 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500";
-  const secondary =
-    "flex h-11 w-full items-center justify-center rounded-xl border border-slate-700 text-sm font-medium text-slate-200 hover:bg-slate-800/60";
+  const primary = slant("gold", "lg", "w-full");
+  const secondary = slant("outline", "lg", "w-full");
 
   if (step.kind === "sent") {
     return (
-      <div className="mt-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm text-emerald-100">
+      <div className="mt-5 rounded-[14px] border border-moss/60 bg-moss/10 p-4 text-[14px] text-petal">
         <p className="flex items-center gap-2 font-medium">
           <CheckIcon size={16} /> Sent by your wallet.
         </p>
@@ -394,11 +430,11 @@ function SignSection({
           href={`https://solscan.io/tx/${step.signature}`}
           target="_blank"
           rel="noreferrer"
-          className="mt-2 inline-flex items-center gap-1 text-sky-300 hover:text-sky-200"
+          className="mt-1 inline-flex h-11 items-center gap-1 font-semibold text-steel underline underline-offset-4 hover:text-petal"
         >
           View on Solscan <ExternalIcon size={12} />
         </a>
-        <p className="mt-2 text-xs text-slate-400">The position card updates on the next refresh (within 15 seconds).</p>
+        <p className="text-[13px] text-muted">The position card updates on the next refresh (within 15 seconds).</p>
       </div>
     );
   }
@@ -408,10 +444,10 @@ function SignSection({
     const here = typeof window !== "undefined" ? `${window.location.origin}/w/${wallet}` : `/w/${wallet}`;
     const ref = typeof window !== "undefined" ? window.location.origin : "";
     return (
-      <div className="mt-5 space-y-2">
+      <div className="mt-5 space-y-3 px-1">
         {wallets.length > 0 ? (
           <>
-            <p className="text-xs text-slate-400">
+            <p className="text-[13px] text-muted">
               Connect to check that you own this position. Connecting signs nothing.
             </p>
             {wallets.map((w) => (
@@ -425,64 +461,66 @@ function SignSection({
                   connectWallet(w).catch((e: Error) => setConnectError(e.message));
                 }}
               >
-                Sign in your wallet ({w})
+                <SlantLabel>Sign in your wallet ({w})</SlantLabel>
               </button>
             ))}
           </>
         ) : (
-          <a href={solflareBrowseUrl(here, ref)} className={`${primary} ${canSign ? "" : "pointer-events-none bg-slate-800 text-slate-500"}`}>
-            Sign in your wallet <ExternalIcon size={14} />
+          <a href={solflareBrowseUrl(here, ref)} className={`${primary} ${canSign ? "" : "pointer-events-none !bg-raised !text-muted"}`}>
+            <SlantLabel>
+              Sign in your wallet <ExternalIcon size={14} />
+            </SlantLabel>
           </a>
         )}
         {wallets.length === 0 && (
-          <p className="text-center text-xs text-slate-500">Opens this page inside Solflare, where you can review and sign.</p>
+          <p className="text-center text-[13px] text-muted">Opens this page inside Solflare, where you can review and sign.</p>
         )}
-        {!canSign && <p className="text-center text-xs text-slate-500">Signing needs a successful simulation first.</p>}
-        {connectError && <p className="text-xs text-red-300">{connectError}</p>}
+        {!canSign && <p className="text-center text-[13px] text-muted">Signing needs a successful simulation first.</p>}
+        {connectError && <p className="text-[13px] text-rose">{connectError}</p>}
       </div>
     );
   }
 
   const short = `${connected.address.slice(0, 4)}…${connected.address.slice(-4)}`;
   return (
-    <div className="mt-5 space-y-2">
-      <p className="flex items-center justify-between text-xs text-slate-400">
+    <div className="mt-5 space-y-3 px-1">
+      <p className="flex items-center justify-between text-[13px] text-muted">
         <span>
-          Connected: <span className="font-mono text-slate-300">{short}</span> ({connected.name})
+          Connected: <span className="font-mono text-petal">{short}</span> ({connected.name})
         </span>
-        <button type="button" onClick={() => void disconnectWallet()} className="text-slate-400 hover:text-slate-200">
+        <button type="button" onClick={() => void disconnectWallet()} className="inline-flex h-11 items-center text-muted underline underline-offset-4 hover:text-petal">
           Disconnect
         </button>
       </p>
 
       {!isOwner ? (
-        <p className="flex items-start gap-2 rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-sm text-slate-300">
-          <AlertIcon size={16} className="mt-0.5 shrink-0 text-slate-400" />
+        <p className="flex items-start gap-2 rounded-[12px] border border-line bg-surface p-3 text-[14px] text-petal">
+          <AlertIcon size={16} className="mt-0.5 shrink-0 text-muted" />
           Only the owner of this position can sign.
         </p>
       ) : step.kind === "confirm" || step.kind === "signing" ? (
-        <div className="rounded-2xl border border-sky-400/30 bg-sky-400/5 p-4">
-          <p className="text-sm text-slate-100">
+        <div className="rounded-[14px] border border-filigree/40 bg-filigree/5 p-4">
+          <p className="text-[14px] text-petal">
             Confirm: {d.order.action === "sell" ? "sell" : "buy"} {d.order.sizeBase} {d.symbol} at market, reduce-only
             {d.order.priceLimit !== null && ` (no fill ${d.order.action === "sell" ? "below" : "above"} ${price(d.order.priceLimit)})`}.
             Your wallet will show the transaction for your approval.
           </p>
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="mt-4 grid grid-cols-2 gap-3 px-1">
             <button type="button" className={secondary} onClick={() => setStep({ kind: "preview" })} disabled={step.kind === "signing"}>
-              Back
+              <SlantLabel>Back</SlantLabel>
             </button>
             <button type="button" className={primary} onClick={onConfirm} disabled={step.kind === "signing"}>
-              {step.kind === "signing" ? "Waiting for wallet…" : "Confirm"}
+              <SlantLabel>{step.kind === "signing" ? "Waiting for wallet…" : "Confirm"}</SlantLabel>
             </button>
           </div>
         </div>
       ) : (
         <button type="button" className={primary} disabled={!canSign} onClick={() => setStep({ kind: "confirm" })}>
-          Sign in your wallet
+          <SlantLabel>Sign in your wallet</SlantLabel>
         </button>
       )}
-      {step.kind === "error" && <p className="text-sm text-red-300">{step.message}</p>}
-      {!canSign && isOwner && <p className="text-center text-xs text-slate-500">Signing needs a successful simulation first.</p>}
+      {step.kind === "error" && <p className="text-[14px] text-rose">{step.message}</p>}
+      {!canSign && isOwner && <p className="text-center text-[13px] text-muted">Signing needs a successful simulation first.</p>}
     </div>
   );
 }

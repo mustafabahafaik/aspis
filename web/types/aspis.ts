@@ -1,5 +1,20 @@
 export type Light = "red" | "amber" | "green";
 
+/**
+ * Resting liquidity from mid toward the liquidation price, in equal price buckets. The buckets end at
+ * the liquidation price, or at bookEndPrice when the visible book ends first (then nothing visible
+ * stands between bookEndPrice and the liquidation price).
+ * prices has one more entry than usd: bucket i spans prices[i] (nearer mid) to prices[i + 1].
+ */
+export interface ShieldWall {
+  prices: number[];
+  usd: number[];
+  /** Where cumulative liquidity from mid equals today's biggest one-minute burst against the position. */
+  burstReachPrice: number | null;
+  /** Where the dense visible book ends, when that is before the liquidation price. */
+  bookEndPrice: number | null;
+}
+
 export interface AspisPosition {
   id: string;
   symbol: string;
@@ -22,6 +37,8 @@ export interface AspisPosition {
     bookCoversPct: number | null;
     biggestBurstUsd: number | null;
     ratio: number | null;
+    /** The order book between mid and liquidation, bucketed for the Shield wall chart. Null when not computed. */
+    wall?: ShieldWall | null;
   };
   exit: { slippagePct: number | null; slippageUsd: number | null };
   funding: { hourlyRatePct: number | null; usdPerDay: number | null };
