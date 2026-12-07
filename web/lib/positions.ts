@@ -2,7 +2,7 @@
  * Builds the Aspis view of a wallet: Phoenix trader state + live order book +
  * 1m candles + funding -> AspisPositionsResponse.
  */
-import type { AspisPosition, AspisPositionsResponse } from "@/types/aspis";
+import type { AspisPosition, AspisPositionsResponse, PipelineStep } from "@/types/aspis";
 import {
   biggestBurst,
   exitCost,
@@ -14,12 +14,24 @@ import {
   solflareUrl,
   trafficLight,
 } from "@/lib/engine";
-import { getCandles1m, getMarketStats, getOrderbook, RateLimitedError, resolveTraderState } from "@/lib/phoenix";
+import { price, shortWallet, usdCompact } from "@/lib/format";
+import {
+  type FetchInfo,
+  getCandles1m,
+  getMarketStats,
+  getOrderbook,
+  RateLimitedError,
+  resolveTraderState,
+} from "@/lib/phoenix";
 
 import { MAX_DETAILED } from "@/lib/limits"; // book-walk only the largest positions (Phoenix rate-limits bursts)
 
 /** Span of the fine "near" wall, percent from mid. */
 const NEAR_WALL_PCT = 3;
+
+function errorWords(err: unknown): string {
+  return err instanceof RateLimitedError ? "Phoenix rate limit; retry in a few seconds" : "Phoenix didn't answer";
+}
 
 const num = (v: unknown): number | null => {
   const n = Number(typeof v === "object" && v !== null ? (v as { ui?: unknown }).ui : v);
@@ -38,9 +50,71 @@ function baseSize(lots: number, notional: number, mark: number | null): number {
   return Number((abs * lotSize).toPrecision(12));
 }
 
-export async function buildPositions(wallet: string): Promise<AspisPositionsResponse> {
+/** Called as each real step of the pipeline finishes (the agent console streams these). */
+export type StepSink = (step: PipelineStep) => void;
+
+/** Runs fn with a FetchInfo and measures it. */
+async function timed<T>(fn: (info: FetchInfo) => Promise<T>): Promise<{ v: T; ms: number; cached: boolean }> {
+  const info: FetchInfo = {};
+  const t = performance.now();
+  const v = await fn(info);
+  return { v, ms: Math.round(performance.now() - t), cached: !!info.cached };
+}
+
+const plural = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
+
+export async function buildPositions(wallet: string, onStep?: StepSink): Promise<AspisPositionsResponse> {
   const warnings: string[] = [];
-  const [state, stats] = await Promise.all([resolveTraderState(wallet), getMarketStats()]);
+  const t0 = performance.now();
+  // Steps expected so far; grows once the positions are known (drives the console's shield drawing).
+  let expected = 3;
+  const emit = (st: Omit<PipelineStep, "at" | "expected">) =>
+    onStep?.({ ...st, at: Math.round(performance.now() - t0), expected });
+
+  // Trader state and market stats in parallel; each step is reported as soon as it lands.
+  const stateTask = timed((info: FetchInfo & { viaTraderKey?: boolean }) =>
+    resolveTraderState(wallet, info).then((v) => ({ v, via: !!info.viaTraderKey })),
+  ).then(
+    (r) => {
+      const st = r.v.v;
+      emit({
+        id: "wallet",
+        label: `Resolving ${shortWallet(wallet)}`,
+        result: !st.snapshot?.subaccounts?.length
+          ? "no Phoenix trader account yet"
+          : r.v.via
+            ? `trader key of ${shortWallet(st.authority)}, trader account #${st.traderPdaIndex}`
+            : `Phoenix trader account #${st.traderPdaIndex}`,
+        ms: r.ms,
+        cached: r.cached,
+        status: "ok",
+      });
+      return { state: st, ms: r.ms };
+    },
+    (err: unknown) => {
+      emit({ id: "wallet", label: `Resolving ${shortWallet(wallet)}`, result: errorWords(err), ms: 0, status: "error" });
+      throw err;
+    },
+  );
+  const statsTask = timed((info) => getMarketStats(info)).then(
+    (r) => {
+      emit({
+        id: "stats",
+        label: "Fetching market stats",
+        result: `${plural(r.v.markets.length, "market")}: mark prices and funding`,
+        ms: r.ms,
+        cached: r.cached,
+        status: "ok",
+      });
+      return r.v;
+    },
+    (err: unknown) => {
+      emit({ id: "stats", label: "Fetching market stats", result: errorWords(err), ms: 0, status: "error" });
+      throw err;
+    },
+  );
+  const [{ state }, stats] = await Promise.all([stateTask, statsTask]);
+  const tParse = performance.now();
   const statBySymbol = new Map(stats.markets.map((m) => [m.symbol, m]));
 
   // 1) flatten Phoenix rows
@@ -98,8 +172,26 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
   // 2) book-walk the largest positions
   const order = [...rows].sort((a, b) => b.notionalUsd - a.notionalUsd);
   order.slice(0, MAX_DETAILED).forEach((r) => (r.detailed = true));
-  if (rows.length > MAX_DETAILED) {
+  const detailedCount = Math.min(rows.length, MAX_DETAILED);
+  const skipped = rows.length - detailedCount;
+  expected = 3 + detailedCount * 4 + (skipped > 0 ? 1 : 0);
+  const subs = state.snapshot?.subaccounts?.length ?? 0;
+  emit({
+    id: "state",
+    label: "Reading trader state",
+    result: `${plural(subs, "subaccount")} · ${plural(rows.length, "position")} · slot ${state.slot?.toLocaleString("en-US") ?? "—"}`,
+    ms: Math.round(performance.now() - tParse),
+    status: "ok",
+  });
+  if (skipped > 0) {
     warnings.push(`Shield and exit cost computed for the ${MAX_DETAILED} largest of ${rows.length} positions.`);
+    emit({
+      id: "skip",
+      label: `Skipping the book walk for ${plural(skipped, "smaller position")}`,
+      result: `Aspis walks the ${MAX_DETAILED} largest (Phoenix rate-limits bursts)`,
+      ms: 0,
+      status: "skip",
+    });
   }
 
   const out: AspisPosition[] = [];
@@ -108,11 +200,56 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
     let ex: AspisPosition["exit"] = { slippagePct: null, slippageUsd: null };
     let spark: number[] | undefined;
     if (r.detailed) {
+      let emitted = 0;
+      const protect = r.side === "long" ? "bid" : "ask";
+      const burstWord = r.side === "long" ? "sell" : "buy";
       try {
-        const [rawBook, candles] = await Promise.all([getOrderbook(r.symbol), getCandles1m(r.symbol)]);
-        const book = normalizeBook(rawBook);
-        const s = shield(book, r.side, r.liqPrice);
-        const burst = biggestBurst(candles, r.side);
+        // Book and candles in parallel; each step is reported when its own work is done.
+        const bookTask = timed((info) => getOrderbook(r.symbol, info)).then((res) => {
+          const t = performance.now();
+          const book = normalizeBook(res.v);
+          const s = shield(book, r.side, r.liqPrice);
+          const levels = r.side === "long" ? book.bids : book.asks;
+          const liq = r.liqPrice;
+          const walked = liq == null ? levels.length : levels.filter(([px]) => (r.side === "long" ? px >= liq : px <= liq)).length;
+          emit({
+            id: `book:${r.id}`,
+            label: `Walking ${r.symbol} order book`,
+            result:
+              liq == null
+                ? `${plural(levels.length, `${protect} level`)} · no liquidation price`
+                : s.usdToLiq == null
+                  ? `no visible ${protect}s`
+                  : s.bookExhausted
+                    ? `${plural(walked, `${protect} level`)} walked · the visible book ends before ${price(liq)}: ${usdCompact(s.usdToLiq)} in all`
+                    : `${plural(walked, `${protect} level`)} walked · ${usdCompact(s.usdToLiq)} between ${price(r.markPrice)} and liquidation at ${price(liq)}`,
+            ms: res.ms + Math.round(performance.now() - t),
+            cached: res.cached,
+            status: "ok",
+          });
+          emitted++;
+          return { book, s };
+        });
+        const candleTask = timed((info) => getCandles1m(r.symbol, info)).then((res) => {
+          const t = performance.now();
+          const burst = biggestBurst(res.v, r.side);
+          emit({
+            id: `candles:${r.id}`,
+            label: `Scanning ${r.symbol} candles`,
+            result: `${plural(res.v.length, "one-minute candle")} · biggest ${burstWord} burst ${burst ? usdCompact(burst) : "none"}`,
+            ms: res.ms + Math.round(performance.now() - t),
+            cached: res.cached,
+            status: "ok",
+          });
+          emitted++;
+          return { candles: res.v, burst };
+        });
+        const [bookRes, candleRes] = await Promise.allSettled([bookTask, candleTask]);
+        if (bookRes.status === "rejected") throw bookRes.reason;
+        if (candleRes.status === "rejected") throw candleRes.reason;
+        const { book, s } = bookRes.value;
+        const { candles, burst } = candleRes.value;
+        const tShield = performance.now();
         // usdToLiq is all visible liquidity between mid and the liquidation price;
         // once it is gone nothing visible stands in the way, so the burst
         // comparison holds even when the book thins out before liq.
@@ -123,16 +260,32 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
           wall && Math.abs(wall.prices[wall.prices.length - 1] - wall.prices[0]) / wall.prices[0] > NEAR_WALL_PCT / 100
             ? shieldWall(book, r.side, r.liqPrice, burst, undefined, NEAR_WALL_PCT)
             : null;
-        sh = {
-          ...s,
-          biggestBurstUsd: burst,
-          ratio,
-          wall,
-          ...(wallNear ? { wallNear } : {}),
-          // what was read, for the wallet page's "how this was computed" trace
-          bookLevels: (r.side === "long" ? book.bids : book.asks).length,
-          candles: candles.length,
-        };
+        sh = { ...s, biggestBurstUsd: burst, ratio, wall, ...(wallNear ? { wallNear } : {}) };
+        emit({
+          id: `shield:${r.id}`,
+          label: `${r.symbol} ${r.side} shield`,
+          result:
+            ratio != null
+              ? `${ratio >= 10 ? Math.round(ratio) : ratio.toFixed(1)}× today's biggest one-minute ${burstWord}`
+              : r.liqPrice == null
+                ? "nothing can liquidate it right now"
+                : "no ratio: no visible book or no burst today",
+          ms: Math.round(performance.now() - tShield),
+          status: "ok",
+        });
+        emitted++;
+        const fund = r.funding.usdPerDay;
+        emit({
+          id: `funding:${r.id}`,
+          label: `Checking ${r.symbol} funding`,
+          result:
+            fund == null
+              ? "no funding rate published"
+              : `you ${fund > 0 ? "earn" : "pay"} $${Math.abs(fund).toFixed(2)}/day (${r.funding.hourlyRatePct?.toFixed(4)}%/h)`,
+          ms: 0,
+          status: "ok",
+        });
+        emitted++;
         // last hour of closes for the card's sparkline (same candles, no extra request)
         spark = candles
           .slice(-60)
@@ -147,6 +300,15 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
             ? `${r.symbol}: Phoenix rate limit — shield will appear on the next refresh.`
             : `${r.symbol}: order book unavailable.`,
         );
+        expected -= 4 - emitted - 1; // the error line stands in for the steps that didn't happen
+        emit({
+          id: `error:${r.id}`,
+          label: `${r.symbol} ${r.side}`,
+          result:
+            err instanceof RateLimitedError ? "Phoenix rate limit; the shield appears on the next refresh" : "order book unavailable just now",
+          ms: 0,
+          status: "error",
+        });
       }
     }
     const base: Omit<Row, "detailed"> = { ...r };

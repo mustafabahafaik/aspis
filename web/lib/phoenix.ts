@@ -11,19 +11,30 @@ export class RateLimitedError extends Error {
 }
 
 type Entry = { at: number; value: unknown };
+
+/** Filled in by a request: whether the answer came from this server's short cache (for the pipeline trace). */
+export interface FetchInfo {
+  cached?: boolean;
+}
 const cache = new Map<string, Entry>();
 const inflight = new Map<string, Promise<unknown>>();
 
-async function getJson<T>(path: string, ttlMs: number): Promise<T> {
+async function getJson<T>(path: string, ttlMs: number, info?: FetchInfo): Promise<T> {
   const hit = cache.get(path);
-  if (hit && Date.now() - hit.at < ttlMs) return hit.value as T;
+  if (hit && Date.now() - hit.at < ttlMs) {
+    if (info) info.cached = true;
+    return hit.value as T;
+  }
   const pending = inflight.get(path);
   if (pending) return pending as Promise<T>;
 
   const p = (async () => {
     const res = await fetch(`${API}${path}`, { cache: "no-store", headers: { accept: "application/json" } });
     if (res.status === 429) {
-      if (hit) return hit.value as T; // serve stale rather than fail
+      if (hit) {
+        if (info) info.cached = true;
+        return hit.value as T; // serve stale rather than fail
+      }
       throw new RateLimitedError(path);
     }
     if (!res.ok) throw new Error(`Phoenix API ${res.status} on ${path}`);
@@ -79,28 +90,31 @@ export interface MarketStat {
 }
 
 // ---------- endpoints ----------
-export const getTraderState = (authority: string, pdaIndex?: number) =>
+export const getTraderState = (authority: string, pdaIndex?: number, info?: FetchInfo) =>
   getJson<TraderStateResponse>(
     `/v1/trader/state/${encodeURIComponent(authority)}${pdaIndex !== undefined ? `?traderPdaIndex=${pdaIndex}` : ""}`,
     10_000,
+    info,
   );
 
 /** Resolves a trader account key (as seen in trade events) to its owning wallet. */
-export const getTraderView = (key: string) =>
-  getJson<{ authority?: string; traderPdaIndex?: number }>(`/v1/view/trader/${encodeURIComponent(key)}`, 600_000);
+export const getTraderView = (key: string, info?: FetchInfo) =>
+  getJson<{ authority?: string; traderPdaIndex?: number }>(`/v1/view/trader/${encodeURIComponent(key)}`, 600_000, info);
 
-export const getMarketStats = () => getJson<{ markets: MarketStat[] }>("/v1/markets/stats/latest", 30_000);
+export const getMarketStats = (info?: FetchInfo) => getJson<{ markets: MarketStat[] }>("/v1/markets/stats/latest", 30_000, info);
 
-export const getOrderbook = (symbol: string) =>
+export const getOrderbook = (symbol: string, info?: FetchInfo) =>
   getJson<{ slot: number; symbol: string; bids: [number, number][]; asks: [number, number][]; mid?: number | null }>(
     `/v1/view/orderbook/${encodeURIComponent(symbol)}`,
     5_000,
+    info,
   );
 
-export const getCandles1m = (symbol: string) =>
+export const getCandles1m = (symbol: string, info?: FetchInfo) =>
   getJson<Array<{ time: number; open: number; close: number; volume: number; volumeQuote?: number }>>(
     `/v1/candles/${encodeURIComponent(symbol)}?timeframe=1m&limit=1440`,
     120_000,
+    info,
   );
 
 export interface PhoenixCandle {
@@ -132,13 +146,14 @@ export const getRecentFills = (symbol: string) =>
   getJson<{ data: PhoenixFill[] }>(`/v1/trades/${encodeURIComponent(symbol)}/fills?limit=200`, 30_000);
 
 /** Wallet or trader key -> trader state with at least one subaccount, if any. */
-export async function resolveTraderState(key: string): Promise<TraderStateResponse> {
-  const direct = await getTraderState(key);
+export async function resolveTraderState(key: string, info?: FetchInfo & { viaTraderKey?: boolean }): Promise<TraderStateResponse> {
+  const direct = await getTraderState(key, undefined, info);
   if (direct.snapshot?.subaccounts?.length) return direct;
   try {
     const view = await getTraderView(key);
     if (view?.authority && view.authority !== key) {
-      return await getTraderState(view.authority, view.traderPdaIndex);
+      if (info) info.viaTraderKey = true;
+      return await getTraderState(view.authority, view.traderPdaIndex, info);
     }
   } catch {
     /* not a trader key either */

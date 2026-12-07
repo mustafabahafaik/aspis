@@ -89,6 +89,8 @@ export interface UsageStats {
   watchedWallets: number;
   alertsSentTotal: number;
   alertsSent24h: number;
+  /** Alerts delivered since 00:00 UTC. */
+  alertsSentToday: number;
   commands24h: Record<string, number>;
   commands24hTotal: number;
 }
@@ -108,6 +110,7 @@ export function usageStats(state: BotState, now = Date.now()): UsageStats {
     watchedWallets: new Set(watching.flatMap((c) => Object.keys(c.wallets))).size,
     alertsSentTotal: u?.alertsTotal ?? 0,
     alertsSent24h: (u?.alertTimes ?? []).filter((t) => now - t <= DAY_MS).length,
+    alertsSentToday: (u?.alertTimes ?? []).filter((t) => utcDay(t) === utcDay(now)).length,
     commands24h,
     commands24hTotal: Object.values(commands24h).reduce((a, b) => a + b, 0),
   };

@@ -8,17 +8,19 @@
  * Run:  npm start
  * Env:  PORT (HTTP, default 8080), DATA_DIR, BOT_DISABLED=1, WATCHER_DISABLED=1, LEDGER_DISABLED=1,
  *       plus each component's own variables (see .env.example).
- * HTTP: GET /health, GET /ledger.json, GET /stats.json (aggregate usage counts only)
+ * HTTP: GET /health, GET /ledger.json, GET /stats.json (aggregate usage counts only),
+ *       GET /activity.json?since=<ms> (the Watch room feed: recent real events + live counters)
  */
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { activitySince } from "./activity.js";
 import { BotService, PermanentBotError } from "./bot/service.js";
 import { LEDGER, lastLedgerRunAt, startLedger, stopLedger } from "./ledger/index.js";
 import { publicLedger } from "./ledger/public.js";
 import type { LedgerFile } from "./ledger/types.js";
 import { DATA_DIR, LEDGER_DIR, seedLedger, seedWatchlist, WATCHLIST } from "./paths.js";
-import { lastPositionsPollAt, startWatcher, stopWatcher } from "./watcher.js";
+import { lastPositionsPollAt, liquidationsToday, startWatcher, stopWatcher, watcherState } from "./watcher.js";
 
 const flag = (name: string) => ["1", "true", "yes"].includes((process.env[name] ?? "").trim().toLowerCase());
 const PORT = Number(process.env.PORT ?? 8080);
@@ -117,10 +119,58 @@ const server = createServer(async (req, res) => {
       return json(500, { error: "stats_unavailable" }, { "cache-control": "no-store" });
     }
   }
-  if (url.pathname === "/") return json(200, { service: "aspis-worker", endpoints: ["/health", "/ledger.json", "/stats.json"] });
+  if (url.pathname === "/activity.json") {
+    try {
+      const sinceRaw = Number(url.searchParams.get("since") ?? 0);
+      const since = Number.isFinite(sinceRaw) && sinceRaw > 0 ? sinceRaw : 0;
+      let telegram: string[] = [];
+      let alertsToday = 0;
+      try {
+        telegram = bot.watchedWallets();
+        alertsToday = bot.usage().alertsSentToday;
+      } catch {
+        /* no bot state yet */
+      }
+      const r = watcherState.riskiest;
+      return json(
+        200,
+        {
+          generatedAt: new Date().toISOString(),
+          events: activitySince(since),
+          stats: {
+            // radar watchlist + Telegram watches, counted once
+            walletsWatched: new Set([...watcherState.wallets, ...telegram]).size,
+            positionsTracked: watcherState.lastPoll?.positions ?? null,
+            liquidationsToday: liquidationsToday(),
+            alertsToday,
+            lastPollAt: iso(watcherState.lastPoll?.at ?? null),
+            lastPollMs: watcherState.lastPoll?.ms ?? null,
+            // From the radar watchlist only (public wallets the watcher follows), never a Telegram user's.
+            riskiest: r && {
+              wallet: r.wallet,
+              positionId: `${r.symbol}-${r.sub}`,
+              symbol: r.symbol,
+              side: r.side,
+              distancePct: r.distPct,
+              markPrice: r.mark,
+              liqPrice: r.liq,
+              notionalUsd: r.valueUsd != null ? Math.abs(r.valueUsd) : null,
+              at: iso(r.at),
+            },
+          },
+        },
+        { "cache-control": "no-store" },
+      );
+    } catch (err) {
+      console.error("[main] activity:", (err as Error).message);
+      return json(500, { error: "activity_unavailable" }, { "cache-control": "no-store" });
+    }
+  }
+  if (url.pathname === "/")
+    return json(200, { service: "aspis-worker", endpoints: ["/health", "/ledger.json", "/stats.json", "/activity.json"] });
   return json(404, { error: "not_found" });
 });
-server.listen(PORT, () => console.log(`[main] http on :${PORT} (/health, /ledger.json, /stats.json)`));
+server.listen(PORT, () => console.log(`[main] http on :${PORT} (/health, /ledger.json, /stats.json, /activity.json)`));
 
 // ---------- shutdown ----------
 async function shutdown(signal: string) {

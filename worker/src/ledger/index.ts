@@ -13,6 +13,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { recordActivity, shortWallet } from "../activity.js";
 import { DATA_DIR, LEDGER_DIR, RAW_DIR } from "../paths.js";
 import { anchorNewEvents, anchorEnabled } from "./anchor.js";
 import { type Candle, PhoenixClient, candles1m, liquidationHistory, openPositionsNow } from "./phoenix.js";
@@ -118,6 +119,14 @@ function intervals(list: Array<[number, number]>): Array<[number, number]> {
 /** Time of the last completed resolver pass (ms), for /health. */
 export let lastLedgerRunAt: number | null = null;
 
+const STATUS_WORDS: Record<string, string> = {
+  liquidated: "position liquidated",
+  closed: "position closed",
+  open: "position still open",
+  unknown: "position status unknown",
+};
+const moveWords = (pct: number) => `${Math.abs(pct).toFixed(2)}% ${pct >= 0 ? "adverse" : "favourable"}`;
+
 export async function runLedgerCycle(): Promise<void> {
   const t0 = Date.now();
   const stored = loadLedger();
@@ -167,6 +176,14 @@ export async function runLedgerCycle(): Promise<void> {
   };
 
   let resolved = 0;
+  // for the Watch room: one line per ledger event that got an outcome in this pass
+  const resolvedNow = new Map<string, { ev: LedgerEvent; parts: string[]; tag?: string }>();
+  const noteResolved = (ev: LedgerEvent, part: string, tag?: string) => {
+    const r = resolvedNow.get(ev.id) ?? { ev, parts: [] };
+    r.parts.push(part);
+    if (tag) r.tag = tag;
+    resolvedNow.set(ev.id, r);
+  };
   for (const { ev, d } of priceWork) {
     const series: PriceSeries[] = [candleSeries(candles.get(ev.symbol) ?? [])];
     const attempt = (h: number) => horizonOutcome(ev, h, series, now);
@@ -177,8 +194,8 @@ export async function runLedgerCycle(): Promise<void> {
       if (d.m15 && !m15) m15 = attempt(H15);
       if (d.h1 && !h1) h1 = attempt(H1);
     }
-    if (m15) (ev.outcome.m15 = m15), resolved++;
-    if (h1) (ev.outcome.h1 = h1), resolved++;
+    if (m15) (ev.outcome.m15 = m15), resolved++, noteResolved(ev, `after 15 min ${moveWords(m15.adverseMovePct)}`);
+    if (h1) (ev.outcome.h1 = h1), resolved++, noteResolved(ev, `after 1 h ${moveWords(h1.adverseMovePct)}`);
   }
 
   // ---- liquidated / closed / open ----
@@ -203,10 +220,21 @@ export async function runLedgerCycle(): Promise<void> {
       if (pos) liveOpen = pos.some((p) => p.symbol === ev.symbol && p.subaccount === ev.subaccount && p.side === ev.side);
     }
     const st = statusOutcome(ev, { rows, fills, history: history.get(ev.wallet) ?? null, liveOpen, now });
-    if (st) (ev.outcome.status = st), resolved++;
+    if (st) (ev.outcome.status = st), resolved++, noteResolved(ev, STATUS_WORDS[st.status], st.status);
   }
 
   save(stored); // generatedAt doubles as "last checked"
+  for (const { ev, parts, tag } of resolvedNow.values()) {
+    const hhmm = ev.ts.slice(11, 16);
+    recordActivity({
+      kind: "outcome",
+      text: `Ledger: ${shortWallet(ev.wallet)} ${ev.symbol} ${ev.side} (alert ${hhmm} UTC) — ${parts.join(", ")}`,
+      wallet: shortWallet(ev.wallet),
+      symbol: ev.symbol,
+      side: ev.side,
+      tag: tag ?? "horizon",
+    });
+  }
 
   // ---- optional: anchor new events on Solana devnet ----
   let anchored = "";

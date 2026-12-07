@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { AspisPosition } from "@/types/aspis";
-import { fetchPositions } from "@/lib/api";
+import { fetchPositions, streamPositions } from "@/lib/api";
 import { isValidWallet, price, shortWallet, usdCompact, usdExact } from "@/lib/format";
 import {
   distanceStep,
@@ -16,12 +16,14 @@ import {
   type Alert,
 } from "@/lib/alerts";
 import { useLiveFeed, type LiveCandle, type LiveTrade } from "@/lib/useLiveFeed";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 import type { LiquidationFill } from "@/app/api/fills/route";
 import type { PublicLedger } from "@/lib/ledger";
 import { ReduceSheet, type Fraction } from "../ReduceActions";
 import { slant, SlantLabel } from "../Slant";
 import { StatusShape, VERDICT, verdict } from "../Status";
 import { ExternalIcon } from "../icons";
+import { PipelineTrace, emptyTrace, type TraceState } from "../PipelineTrace";
 import { PriceChart, type ChartMarker } from "./PriceChart";
 import { ShieldMeter } from "./ShieldMeter";
 import { Toasts } from "./Toasts";
@@ -80,6 +82,17 @@ const readNarrow = () => window.matchMedia("(max-width: 767px)").matches;
 
 function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId: string; demo: boolean }) {
   const [load, setLoad] = useState<Load>({ status: "loading" });
+  // The first load streams the pipeline (agent console); the 15 s polls use the plain request.
+  const [trace, setTrace] = useState<TraceState>(emptyTrace);
+  const streamed = useRef(false);
+  // Keep the console up until its gold flash has played, then show the position.
+  const [revealed, setRevealed] = useState(false);
+  const reducedMotion = useReducedMotion();
+  useEffect(() => {
+    if (trace.running || revealed) return;
+    const t = setTimeout(() => setRevealed(true), reducedMotion || !trace.steps.length ? 0 : 950);
+    return () => clearTimeout(t);
+  }, [trace.running, trace.steps.length, revealed, reducedMotion]);
   const [candles, setCandles] = useState<LiveCandle[]>([]);
   const [live, setLive] = useState<LiveCandle | null>(null);
   const [mark, setMark] = useState<number | null>(null);
@@ -155,7 +168,20 @@ function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId
     let timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
     const run = () => {
-      fetchPositions(wallet, controller.signal).then(
+      const request = streamed.current
+        ? fetchPositions(wallet, controller.signal)
+        : streamPositions(
+            wallet,
+            (step) => {
+              if (alive) setTrace((t) => ({ ...t, steps: [...t.steps, step] }));
+            },
+            controller.signal,
+          ).then((r) => {
+            if (alive) setTrace((t) => ({ ...t, running: false, totalMs: r.totalMs, streamed: r.streamed }));
+            return r.data;
+          });
+      streamed.current = true;
+      request.then(
         (data) => {
           if (!alive) return;
           const pos = data.positions.find((x) => x.id === positionId) ?? null;
@@ -408,7 +434,12 @@ function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId
     return [...liqs, ...flowMarks, ...ledgerMarks.filter((m) => m.time >= t0)];
   }, [liqFills, flowMarks, ledgerMarks, candles]);
 
-  if (load.status === "loading") return <Skeleton />;
+  if (load.status === "loading" || (load.status === "ready" && !revealed))
+    return (
+      <div className="mx-auto max-w-[640px] pt-6 md:pt-12">
+        <PipelineTrace wallet={wallet} trace={trace} />
+      </div>
+    );
   if (load.status === "error")
     return <Panel title="We couldn't load this position" body={`${load.message} It retries every 15 seconds.`} href={`/w/${wallet}`} cta="Back to the wallet" />;
   if (load.status === "missing" || !p)
@@ -523,6 +554,7 @@ function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId
           </div>
 
           <AlertsLog log={log} />
+          <PipelineTrace wallet={wallet} trace={trace} />
         </aside>
       </div>
 

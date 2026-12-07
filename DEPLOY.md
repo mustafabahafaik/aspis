@@ -95,6 +95,7 @@ Before you start:
    |---|---|
    | `LEDGER_SOURCE` | `<Railway URL>/ledger.json`, e.g. `https://aspis-worker-production.up.railway.app/ledger.json` |
    | `STATS_SOURCE` | `<Railway URL>/stats.json` (powers the "Watching N wallets for M Telegram users" footer; hidden if unset) |
+   | `ACTIVITY_SOURCE` | `<Railway URL>/activity.json` (the Watch room at /live; it shows "offline" if unset) |
    | `SOLANA_RPC_URL` | optional, default `https://api.mainnet-beta.solana.com`. Used to simulate reduce orders; a dedicated RPC (Helius, Triton, QuickNode) is more reliable from Vercel |
 
 3. Go to **Deployments**, click the **⋯** menu on the latest deployment → **Redeploy** → **Redeploy**. Environment variables only apply to new deployments.

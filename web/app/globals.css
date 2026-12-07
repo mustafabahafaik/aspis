@@ -142,6 +142,110 @@ body {
   }
 }
 
+/* The wireframe aspis: parts draw with stroke-dashoffset; a gold flash when the pipeline ends;
+   the Watch room turns the key band (90 s a turn) and sends pulse rings out. */
+.shield-part {
+  transition: stroke-dashoffset 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes shield-flash {
+  0% {
+    filter: none;
+  }
+  30% {
+    filter: drop-shadow(0 0 10px rgba(226, 201, 143, 0.85)) brightness(1.25);
+  }
+  100% {
+    filter: none;
+  }
+}
+
+.shield-flash {
+  animation: shield-flash 900ms ease-out 1;
+}
+
+@keyframes shield-key-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* view-box origin is the SVG's 0,0, which is the shield's centre (viewBox -120 -120 240 240) */
+.shield-key-spin {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: shield-key-spin 90s linear infinite;
+}
+
+@keyframes shield-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  to {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+
+@keyframes shield-pulse-strong {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.shield-pulse {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: shield-pulse 1.8s ease-out both;
+}
+
+.shield-pulse-strong {
+  animation: shield-pulse-strong 2.4s ease-out both;
+}
+
+/* The console fades its oldest lines out at the top. */
+.console-fade {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 36px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shield-part {
+    transition: none;
+  }
+  .shield-flash,
+  .shield-key-spin {
+    animation: none;
+  }
+  .shield-pulse {
+    display: none;
+  }
+}
+
+/* Watch room: new log rows slide in from the top. */
+@keyframes log-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+    background: rgba(226, 201, 143, 0.08);
+  }
+}
+
+.log-in {
+  animation: log-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .log-in {
+    animation: none;
+  }
+}
+
 /* Thin bar that fills until the next auto-refresh. */
 @keyframes refresh-countdown {
   from {

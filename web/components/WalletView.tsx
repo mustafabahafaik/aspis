@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AspisPositionsResponse } from "@/types/aspis";
-import { fetchPositions, isPermanentError, sortByRisk } from "@/lib/api";
+import { fetchPositions, isPermanentError, sortByRisk, streamPositions } from "@/lib/api";
 import { MAX_DETAILED } from "@/lib/limits";
 import { isValidWallet, shortWallet } from "@/lib/format";
-import { ComputeTrace } from "./ComputeTrace";
 import { PositionCard } from "./PositionCard";
+import { PipelineTrace, emptyTrace, type TraceState } from "./PipelineTrace";
 import { PositionsSkeleton } from "./PositionsSkeleton";
 import { CheckIcon, CopyIcon, RefreshIcon } from "./icons";
 import { slant, SlantLabel } from "./Slant";
@@ -51,6 +51,8 @@ function WalletPositions({ wallet }: { wallet: string }) {
   const [nonce, setNonce] = useState(0);
   const [attemptAt, setAttemptAt] = useState<number | null>(null);
   const hasData = useRef(false);
+  // The first load streams the pipeline (agent console); refreshes use the plain request.
+  const [trace, setTrace] = useState<TraceState | null>(emptyTrace);
 
   const refresh = useCallback(() => {
     setRefreshing(true);
@@ -60,7 +62,19 @@ function WalletPositions({ wallet }: { wallet: string }) {
   // Fetch on mount, wallet change and every refresh request.
   useEffect(() => {
     const controller = new AbortController();
-    fetchPositions(wallet, controller.signal).then(
+    const request = hasData.current
+      ? fetchPositions(wallet, controller.signal)
+      : streamPositions(
+          wallet,
+          (step) => {
+            if (!controller.signal.aborted) setTrace((t) => t && { ...t, steps: [...t.steps, step] });
+          },
+          controller.signal,
+        ).then((r) => {
+          if (!controller.signal.aborted) setTrace((t) => t && { ...t, running: false, totalMs: r.totalMs, streamed: r.streamed });
+          return r.data;
+        });
+    request.then(
       (data) => {
         if (controller.signal.aborted) return;
         hasData.current = true;
@@ -138,10 +152,8 @@ function WalletPositions({ wallet }: { wallet: string }) {
       />
 
       <div className="mt-6 space-y-5">
-        {state.status !== "error" && (
-          <ComputeTrace wallet={wallet} data={state.status === "ready" ? { ...state.data, positions } : null} />
-        )}
-        {state.status === "loading" && <PositionsSkeleton />}
+        {state.status !== "error" && trace && <PipelineTrace wallet={wallet} trace={trace} />}
+        {state.status === "loading" && !trace && <PositionsSkeleton />}
 
         {state.status === "error" && (
           <StatusPanel
@@ -156,6 +168,7 @@ function WalletPositions({ wallet }: { wallet: string }) {
                 <button
                   type="button"
                   onClick={() => {
+                    setTrace(emptyTrace());
                     setState({ status: "loading" });
                     setNonce((n) => n + 1);
                   }}

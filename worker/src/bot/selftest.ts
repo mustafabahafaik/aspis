@@ -11,6 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AspisPosition } from "./api.js";
+import { setActivityFile } from "../activity.js";
 import { AspisBot, simulatedEvent } from "./app.js";
 import { loadConfig, type BotConfig } from "./config.js";
 import { alertText, digestLine } from "./format.js";
@@ -31,6 +32,9 @@ const W2 = "J7cQBzPGC68ePJj2NCS6uQdg5t9yLmQp4zvNmsCZNbrH";
 const W3 = "3ctHNWw9NtU2Vwnx2fAhLpcgHHqjEV4nY9BQvxSrtuFr";
 const W4 = "So11111111111111111111111111111111111111112";
 const SAMPLES = process.argv.includes("--samples");
+
+// Keep the Watch room feed in memory: the self-test must never write to the real DATA_DIR.
+setActivityFile(null);
 
 let passed = 0;
 function test(name: string, fn: () => void | Promise<void>) {

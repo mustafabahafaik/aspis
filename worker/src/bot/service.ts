@@ -64,6 +64,12 @@ export class BotService {
     return usageStats((this.store ?? new Store(loadConfig().statePath).load()).state);
   }
 
+  /** Distinct wallets watched in Telegram (for the worker's own counters; never published). */
+  watchedWallets(): string[] {
+    const state = (this.store ?? new Store(loadConfig().statePath).load()).state;
+    return [...new Set(Object.values(state.chats).flatMap((c) => Object.keys(c.wallets)))];
+  }
+
   save(): void {
     try {
       this.store?.save();

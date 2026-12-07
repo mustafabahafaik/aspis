@@ -44,10 +44,6 @@ export interface AspisPosition {
      * the full wall spans more than that; the chart uses it when the full wall is too coarse to read.
      */
     wallNear?: ShieldWall | null;
-    /** Visible levels on the side that protects the position (bids for a long, asks for a short). */
-    bookLevels?: number;
-    /** One-minute candles read to find the biggest burst. */
-    candles?: number;
   };
   exit: { slippagePct: number | null; slippageUsd: number | null };
   funding: { hourlyRatePct: number | null; usdPerDay: number | null };
@@ -63,3 +59,30 @@ export interface AspisPositionsResponse {
   positions: AspisPosition[];
   warnings: string[];
 }
+
+/**
+ * One finished step of the positions pipeline, streamed by /api/positions/stream while a wallet
+ * loads. Everything in it is measured: ms is the step's own wall time on the server.
+ */
+export interface PipelineStep {
+  /** "wallet", "stats", "state", "skip", "book:SOL-0", "candles:SOL-0", "shield:SOL-0", "funding:SOL-0", "error:SOL-0" */
+  id: string;
+  /** "Walking SOL order book" */
+  label: string;
+  /** "214 bid levels walked · $2.24M between $56.52 and liquidation at $55.36" */
+  result: string;
+  ms: number;
+  status: "ok" | "error" | "skip";
+  /** Served from the server's few-second Phoenix cache instead of a fresh request. */
+  cached?: boolean;
+  /** When it finished, ms after the pipeline started. */
+  at: number;
+  /** Steps expected in total, as known at this point (grows once the positions are read). */
+  expected: number;
+}
+
+/** What the stream sends: steps, then the full response (or an error). */
+export type PipelineEvent =
+  | { type: "step"; step: PipelineStep }
+  | { type: "done"; totalMs: number; data: AspisPositionsResponse }
+  | { type: "error"; status: number; error: string; message: string };

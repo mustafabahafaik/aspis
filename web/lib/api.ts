@@ -1,4 +1,4 @@
-import type { AspisPosition, AspisPositionsResponse, Light } from "@/types/aspis";
+import type { AspisPosition, AspisPositionsResponse, Light, PipelineEvent, PipelineStep } from "@/types/aspis";
 
 export class ApiError extends Error {
   constructor(
@@ -45,6 +45,63 @@ export async function fetchPositions(
     throw new ApiError(errorMessage(res.status, serverMessage), res.status);
   }
   return (await res.json()) as AspisPositionsResponse;
+}
+
+const NL = "\n";
+const SSE_BREAK = "\n\n"; // the server writes \n line endings
+
+/**
+ * The positions pipeline as it runs: calls onStep for every finished step, resolves with the response.
+ * If streaming itself fails (no body, a proxy that buffers, a dropped connection), it falls back to
+ * the plain /api/positions request, so a wallet always loads. Errors the pipeline reports (bad
+ * address, Phoenix down) are thrown like fetchPositions throws them.
+ */
+export async function streamPositions(
+  wallet: string,
+  onStep: (step: PipelineStep) => void,
+  signal?: AbortSignal,
+): Promise<{ data: AspisPositionsResponse; totalMs: number | null; streamed: boolean }> {
+  if (USE_MOCK || typeof ReadableStream === "undefined") {
+    return { data: await fetchPositions(wallet, signal), totalMs: null, streamed: false };
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/positions/stream?wallet=${encodeURIComponent(wallet)}`, {
+      cache: "no-store",
+      signal,
+      headers: { accept: "text/event-stream" },
+    });
+    if (res.status === 400) throw new ApiError(errorMessage(400), 400);
+    if (!res.ok || !res.body) throw new Error(`stream HTTP ${res.status}`);
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let cut: number;
+      while ((cut = buf.indexOf(SSE_BREAK)) !== -1) {
+        const block = buf.slice(0, cut);
+        buf = buf.slice(cut + 2);
+        const data = block
+          .split(NL)
+          .filter((l) => l.startsWith("data:"))
+          .map((l) => l.slice(5).trimStart())
+          .join(NL);
+        if (!data) continue;
+        const ev = JSON.parse(data) as PipelineEvent;
+        if (ev.type === "step") onStep(ev.step);
+        else if (ev.type === "done") {
+          void reader.cancel().catch(() => undefined);
+          return { data: ev.data, totalMs: ev.totalMs, streamed: true };
+        } else if (ev.type === "error") throw new ApiError(errorMessage(ev.status, ev.message), ev.status);
+      }
+    }
+    throw new Error("stream ended early");
+  } catch (err) {
+    if ((err as Error).name === "AbortError" || err instanceof ApiError) throw err;
+    // streaming broke: the plain request still works
+    return { data: await fetchPositions(wallet, signal), totalMs: null, streamed: false };
+  }
 }
 
 /** Plain-language message for each status the positions API returns. */

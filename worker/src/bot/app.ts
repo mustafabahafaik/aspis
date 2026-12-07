@@ -5,6 +5,7 @@
 import { Bot, GrammyError, InlineKeyboard, type Context } from "grammy";
 import type { BotConfig as GrammyBotConfig } from "grammy";
 import { ApiError, fetchLiquidations, fetchPositions, RateLimiter, type AspisPositionsResponse, type LiquidationEntry } from "./api.js";
+import { recordActivity } from "../activity.js";
 import type { BotConfig } from "./config.js";
 import { alertText, clip, digestLine, digestText, DISCLAIMER, esc, lastSeenSummary, shortWallet, statusText } from "./format.js";
 import { appendLedger, newLedgerEntry, type LedgerEntry } from "./ledger.js";
@@ -22,6 +23,15 @@ import {
 import { usageStats, utcDay, type ChatState, type Store, type Subscription } from "./store.js";
 
 export const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+/** The bot's triggers in plain words, for the Watch room feed. */
+const TRIGGER_WORDS: Record<string, string> = {
+  liquidated: "liquidated",
+  distance: "distance threshold",
+  light_worse: "risk light worsened",
+  rule: "custom rule",
+  funding_flip: "funding flipped",
+};
 /** Give up telling liquidated from closed after this long; drop the position silently. */
 const GONE_GIVE_UP_MS = 30 * 60 * 1000;
 
@@ -181,6 +191,14 @@ export class AspisBot {
     }
     appendLedger(this.cfg.ledgerPath, ledger);
     this.store.recordAlerts(1, now);
+    // Watch room: anonymous (no chat, no wallet)
+    recordActivity({
+      kind: "alert",
+      text: `Telegram alert sent: ${ledger.symbol} ${ledger.side} — ${TRIGGER_WORDS[ev.triggers[0]] ?? ev.triggers[0]}`,
+      symbol: ledger.symbol,
+      side: ledger.side,
+      tag: ev.triggers[0],
+    });
     return "sent";
   }
 
@@ -197,6 +215,12 @@ export class AspisBot {
       if (!ok) continue;
       for (const d of chat.digest) appendLedger(this.cfg.ledgerPath, d.ledger);
       this.store.recordAlerts(chat.digest.length, now);
+      recordActivity({
+        kind: "alert",
+        text: `Telegram digest sent: ${chat.digest.length} alert${chat.digest.length === 1 ? "" : "s"}`,
+        tag: "digest",
+        n: { count: chat.digest.length },
+      });
       chat.digest = [];
       chat.lastDigestAt = now;
       this.store.save();
@@ -384,6 +408,12 @@ export class AspisBot {
       }
       chat.wallets[wallet] = sub;
       this.store.save();
+      const watched = usageStats(this.store.state).watchedWallets;
+      recordActivity({
+        kind: "watch",
+        text: `A wallet was added to a Telegram watch — ${watched} wallet${watched === 1 ? "" : "s"} watched there now`,
+        n: { count: watched },
+      });
     }
 
     const intro = already ? "Already watching this wallet." : "👀 Watching this wallet. I'll message you when something changes.";

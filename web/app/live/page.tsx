@@ -1,0 +1,34 @@
+import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
+import { WatchRoom } from "@/components/live/WatchRoom";
+import { SiteHeader } from "@/components/SiteHeader";
+
+export const metadata: Metadata = {
+  title: "Watch room · Aspis",
+  description: "Aspis at work, live: wallet polls, distance thresholds, liquidations on Phoenix, ledger outcomes and alerts.",
+};
+
+export const viewport: Viewport = { themeColor: "#17161a", colorScheme: "dark" };
+
+export default function LivePage() {
+  return (
+    <main className="mx-auto w-full max-w-[1440px] flex-1 px-5 pb-12 font-ui text-petal md:px-8">
+      <SiteHeader />
+      {/* the room reads the clock as it renders, so it starts on the client */}
+      <Suspense
+        fallback={
+          <div className="animate-pulse" role="status" aria-label="Loading the Watch room">
+            <div className="h-12 w-64 rounded-md bg-raised" />
+            <div className="mt-6 h-[540px] rounded-[14px] bg-surface" />
+          </div>
+        }
+      >
+        <WatchRoom />
+      </Suspense>
+      <footer className="mt-8 border-t border-line pt-5 text-[12px] leading-relaxed text-muted">
+        Read-only. Wallets appear shortened; Telegram alerts appear without any chat or wallet data. Information, not
+        financial advice.
+      </footer>
+    </main>
+  );
+}

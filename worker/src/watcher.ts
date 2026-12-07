@@ -21,6 +21,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hasActivity, hashRef, recordActivity, shortWallet } from "./activity.js";
 import { RAW_DIR, WATCHLIST, seedWatchlist } from "./paths.js";
 
 const REST_URL = process.env.PHOENIX_REST ?? "https://perp-api.phoenix.trade";
@@ -47,6 +48,30 @@ const sleep = (ms: number) =>
 
 /** Time of the last completed positions poll (ms), for /health. */
 export let lastPositionsPollAt: number | null = null;
+
+/** What the last positions poll saw, for the Watch room (/activity.json). */
+export interface RiskiestPosition {
+  wallet: string;
+  sub: number;
+  symbol: string;
+  side: "long" | "short";
+  distPct: number;
+  mark: number | null;
+  liq: number;
+  valueUsd: number | null;
+  at: number;
+}
+export const watcherState: {
+  lastPoll: { at: number; wallets: number; positions: number; ms: number } | null;
+  riskiest: RiskiestPosition | null;
+  wallets: string[];
+} = { lastPoll: null, riskiest: null, wallets: [] };
+
+// Distance thresholds, the same as the Telegram bot's: an event when a position first goes below
+// one of them; it re-arms once the position is back 1 point above it.
+const LEVELS = [10, 5, 3, 2, 1];
+const REARM_PP = 1;
+const fired = new Map<string, Set<number>>();
 const utcDay = () => new Date().toISOString().slice(0, 10);
 
 function append(bucket: string, obj: unknown): void {
@@ -112,9 +137,12 @@ async function pollPositions(): Promise<void> {
     console.log(`[pos] ${WATCHLIST} is empty or missing — nothing to watch`);
     return;
   }
+  const t0 = Date.now();
   const marks = await markPrices();
   await sleep(GAP_MS);
   let rows = 0;
+  let riskiest: RiskiestPosition | null = null;
+  const seen = new Set<string>();
   for (const { wallet, pda } of list) {
     if (stopping) return;
     try {
@@ -165,6 +193,34 @@ async function pollPositions(): Promise<void> {
           };
           append("positions", row);
           rows++;
+          if (distPct !== null && hasLiq) {
+            if (!riskiest || distPct < riskiest.distPct) {
+              riskiest = { wallet, sub: row.sub, symbol: p.symbol, side, distPct: row.distPct!, mark, liq: liq!, valueUsd: row.value, at: Date.now() };
+            }
+            const key = `${wallet}:${row.sub}:${p.symbol}:${side}`;
+            seen.add(key);
+            const had = fired.get(key);
+            if (!had) {
+              // first sight: levels already below are not news
+              fired.set(key, new Set(LEVELS.filter((l) => distPct < l)));
+            } else {
+              for (const l of [...had]) if (distPct >= l + REARM_PP) had.delete(l);
+              const crossed = LEVELS.filter((l) => distPct < l && !had.has(l));
+              crossed.forEach((l) => had.add(l));
+              if (crossed.length) {
+                const level = Math.min(...crossed);
+                recordActivity({
+                  kind: "distance",
+                  text: `${shortWallet(wallet)} ${p.symbol} ${side} crossed ${level}% — ${distPct.toFixed(2)}% from liquidation`,
+                  wallet: shortWallet(wallet),
+                  symbol: p.symbol,
+                  side,
+                  usd: row.value != null ? Math.abs(row.value) : undefined,
+                  n: { level, distancePct: Number(distPct.toFixed(2)) },
+                });
+              }
+            }
+          }
           if (distPct !== null && distPct < NEAR_LIQ_PCT) {
             console.log(
               `[pos] ${wallet.slice(0, 6)}… sub${row.sub} ${p.symbol} ${side} $${Math.abs(row.value ?? 0).toFixed(0)} ` +
@@ -179,6 +235,16 @@ async function pollPositions(): Promise<void> {
     await sleep(GAP_MS);
   }
   lastPositionsPollAt = Date.now();
+  for (const k of [...fired.keys()]) if (!seen.has(k)) fired.delete(k); // closed positions
+  const ms = Date.now() - t0;
+  watcherState.lastPoll = { at: lastPositionsPollAt, wallets: list.length, positions: rows, ms };
+  watcherState.riskiest = riskiest;
+  watcherState.wallets = list.map((w) => w.wallet);
+  recordActivity({
+    kind: "poll",
+    text: `Checked ${list.length} wallet${list.length === 1 ? "" : "s"}, ${rows} position${rows === 1 ? "" : "s"} in ${(ms / 1000).toFixed(1)} s`,
+    n: { wallets: list.length, positions: rows, ms },
+  });
   console.log(`[pos] ${new Date().toISOString()} ${list.length} wallets, ${rows} positions recorded`);
 }
 
@@ -190,6 +256,8 @@ async function pollFills(): Promise<void> {
   for (const symbol of SYMBOLS) {
     try {
       const r = await getJson(`/v1/trades/${encodeURIComponent(symbol)}/fills?limit=200`);
+      // one Watch room event per liquidation transaction (it can fill at several prices)
+      const liqs = new Map<string, { market: string; at: number; usd: number; base: number }>();
       if (r.status === 200) {
         for (const f of r.body?.data ?? []) {
           const key = `${f.transactionSignature}|${f.price}|${f.baseQty}|${f.instructionType}`;
@@ -198,11 +266,31 @@ async function pollFills(): Promise<void> {
           fillsChecked++;
           if (/liquidat/i.test(String(f.instructionType ?? ""))) {
             append("liquidations", f);
+            const sig = String(f.transactionSignature ?? key);
+            const g = liqs.get(sig) ?? { market: String(f.marketSymbol ?? symbol), at: Date.parse(f.timestamp) || Date.now(), usd: 0, base: 0 };
+            g.usd += Math.abs(Number(f.quoteQty) || 0);
+            g.base += Number(f.baseQty) || 0;
+            liqs.set(sig, g);
             console.log(
               `[liq] ${f.timestamp} ${f.marketSymbol} ${f.instructionType} qty=${f.baseQty} @ ${f.price} (quote ${f.quoteQty})`,
             );
           }
         }
+      }
+      for (const [sig, g] of liqs) {
+        const ref = hashRef(sig);
+        // only recent ones (the first poll after a start sees the last 200 fills), each once
+        if (Date.now() - g.at > 6 * 3600_000 || hasActivity(ref)) continue;
+        const sold = g.base < 0;
+        recordActivity({
+          at: g.at,
+          kind: "liquidation",
+          text: `${g.market} ${sold ? "long" : "short"} liquidated, ${sold ? "sold" : "bought"} into the book`,
+          symbol: g.market,
+          side: sold ? "long" : "short",
+          usd: Math.round(g.usd * 100) / 100,
+          ref,
+        });
       }
     } catch (err: any) {
       console.log(`[liq] ${symbol} error ${err?.message ?? err}`);
@@ -210,6 +298,28 @@ async function pollFills(): Promise<void> {
     await sleep(GAP_MS);
   }
   if (seenFills.size > 50_000) seenFills.clear(); // keep memory bounded
+}
+
+/** Distinct liquidation transactions with a fill timestamp today (UTC), from today's liquidations.ndjson. */
+let liqTodayCache: { at: number; day: string; n: number } | null = null;
+export function liquidationsToday(): number {
+  const day = utcDay();
+  if (liqTodayCache && liqTodayCache.day === day && Date.now() - liqTodayCache.at < 30_000) return liqTodayCache.n;
+  const sigs = new Set<string>();
+  const path = join(RAW_DIR, day, "liquidations.ndjson");
+  if (existsSync(path)) {
+    for (const line of readFileSync(path, "utf8").split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        const f = JSON.parse(line).msg;
+        if (String(f?.timestamp ?? "").slice(0, 10) === day) sigs.add(String(f.transactionSignature));
+      } catch {
+        /* skip */
+      }
+    }
+  }
+  liqTodayCache = { at: Date.now(), day, n: sigs.size };
+  return sigs.size;
 }
 
 // ---------- loops (sequential, so requests never overlap) ----------
