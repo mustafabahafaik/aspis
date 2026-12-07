@@ -27,7 +27,7 @@ export function ReduceActions({ wallet, p }: { wallet: string; p: AspisPosition 
   return (
     <>
       {([0.25, 0.5] as const).map((f) => (
-        <button key={f} type="button" onClick={() => setOpen(f)} className={slant(f === 0.25 ? "gold" : "outline", "card")}>
+        <button key={f} type="button" onClick={() => setOpen(f)} className={slant("outline", "card")}>
           <SlantLabel>Reduce {f * 100}%</SlantLabel>
         </button>
       ))}

@@ -30,6 +30,13 @@ export default function Home() {
         <div className="mt-8 pl-2">
           <StartButton href="/start" />
         </div>
+        {/* a plain link: /live-position redirects to the current spotlight position, so nothing to prefetch */}
+        <a
+          href="/live-position"
+          className="ml-2 mt-2 inline-flex h-11 items-center gap-1 text-[14px] text-petal/80 underline decoration-petal/30 underline-offset-4 transition hover:text-petal hover:decoration-petal"
+        >
+          See a live position →
+        </a>
       </section>
 
       <footer className="absolute inset-x-0 bottom-0 z-10 flex flex-col gap-1 px-5 pb-3 md:flex-row md:items-end md:justify-between md:gap-4 md:px-10 md:pb-5">

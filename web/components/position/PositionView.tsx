@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import type { AspisPosition } from "@/types/aspis";
 import { fetchPositions, streamPositions } from "@/lib/api";
 import { isValidWallet, price, shortWallet, usdCompact, usdExact } from "@/lib/format";
@@ -106,6 +106,7 @@ function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId
   const [sheet, setSheet] = useState<Fraction | null>(null);
   const [candleNonce, setCandleNonce] = useState(0);
   const [simulating, setSimulating] = useState(false);
+  const router = useRouter();
   const muted = useSyncExternalStore(subscribeMute, readMute, () => false);
   const compact = useSyncExternalStore(subscribeNarrow, readNarrow, () => false);
   const chartBox = useRef<HTMLDivElement>(null);
@@ -416,6 +417,16 @@ function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId
     }, 450);
   }, [simulating]);
 
+  /** The hint under the chart: switch the page to demo mode (?demo=1) and start a simulated wave. */
+  const simulateFromHint = useCallback(
+    (e: ReactMouseEvent<HTMLAnchorElement>) => {
+      e.preventDefault();
+      if (!demo) router.replace(`/w/${encodeURIComponent(wallet)}/${encodeURIComponent(positionId)}?demo=1`, { scroll: false });
+      simulate();
+    },
+    [demo, router, wallet, positionId, simulate],
+  );
+
   const dismiss = useCallback((id: string) => setToasts((t) => t.filter((a) => a.id !== id)), []);
   const onAction = useCallback(
     (a: Alert) => {
@@ -507,6 +518,24 @@ function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId
             />
           </div>
           <Legend side={p.side} />
+          {!log.some((a) => !a.simulated) && waveThreshold(p.shield.biggestBurstUsd, p.shield.usdToLiq) !== null && (
+            <p className="mt-2 px-1 text-[13px] leading-relaxed text-muted">
+              Alerts appear here live. Want to see one now?{" "}
+              {simulating ? (
+                <span className="text-petal/80" role="status">
+                  Simulating a {against} wave…
+                </span>
+              ) : (
+                <a
+                  href="?demo=1"
+                  onClick={simulateFromHint}
+                  className="inline-flex min-h-11 items-center font-semibold text-filigree underline decoration-filigree/40 underline-offset-4 transition hover:decoration-filigree md:min-h-0"
+                >
+                  Simulate a {against} wave
+                </a>
+              )}
+            </p>
+          )}
           {/* desktop: toasts sit top-right of the chart; phones and tablets keep them on the viewport */}
           <Toasts alerts={muted ? [] : toasts} onDismiss={dismiss} onAction={onAction} />
         </section>

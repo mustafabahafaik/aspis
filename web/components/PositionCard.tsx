@@ -4,7 +4,7 @@ import { price, usdCompact, usdExact } from "@/lib/format";
 import { ReduceActions } from "./ReduceActions";
 import { slant, SlantLabel } from "./Slant";
 import { StatusShape, VERDICT, distanceText, verdict } from "./Status";
-import { ExternalIcon } from "./icons";
+import { ChartIcon, ExternalIcon } from "./icons";
 
 /** True when the API skipped (or failed) the order-book walk for this position. */
 export function isShieldMissing(p: AspisPosition): boolean {
@@ -18,9 +18,14 @@ export function isShieldMissing(p: AspisPosition): boolean {
 
 const wholeUsd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
+/** Hover: the card's border brightens (Danger cards keep their rose, lighter). */
+const HOVER_BORDER = { red: "hover:border-[#f0bcbc]", amber: "hover:border-petal/35", green: "hover:border-petal/35" } as const;
+
 /**
- * A position on the wallet page. The whole card opens the live Position view (a stretched link
- * under the content); the buttons sit above it.
+ * A position on the wallet page (and the Start page spotlight). With a wallet, the whole card opens
+ * the live Position view (a stretched link under the content), and so do the "Open live chart"
+ * button (the first action) and the chart icon in the top-right corner; the other buttons sit above
+ * the stretched link.
  */
 export function PositionCard({
   p,
@@ -35,24 +40,33 @@ export function PositionCard({
   const v = VERDICT[p.light];
   const vt = verdict(p);
   const burst = p.side === "long" ? "sell" : "buy";
+  const live = wallet ? `/w/${encodeURIComponent(wallet)}/${encodeURIComponent(p.id)}` : null;
 
   return (
     <article
-      className={`@container group relative rounded-[14px] border bg-surface p-5 transition hover:bg-[#242329] sm:p-6 ${v.border}`}
+      className={`@container group relative rounded-[14px] border bg-surface p-5 transition sm:p-6 ${v.border} ${
+        live ? `cursor-pointer hover:bg-[#242329] ${HOVER_BORDER[p.light]}` : ""
+      }`}
     >
-      {wallet && (
-        <Link
-          href={`/w/${encodeURIComponent(wallet)}/${encodeURIComponent(p.id)}`}
-          className="absolute inset-0 rounded-[14px]"
-          aria-label={`Open the live view of ${p.symbol} ${p.side}: ${vt.text}`}
-        />
+      {live && (
+        <>
+          <Link href={live} className="absolute inset-0 rounded-[14px]" aria-label={`Open the live view of ${p.symbol} ${p.side}: ${vt.text}`} />
+          <Link
+            href={live}
+            aria-label={`Open the live chart of ${p.symbol} ${p.side}`}
+            title="Open live chart"
+            className="absolute right-2 top-2 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full text-muted transition hover:bg-raised hover:text-filigree group-hover:text-petal sm:right-3 sm:top-3"
+          >
+            <ChartIcon size={18} />
+          </Link>
+        </>
       )}
 
       {/* Two columns inside when the card is wide (a Danger card spanning the grid), same order */}
       <div className="@min-[760px]:grid @min-[760px]:grid-cols-2 @min-[760px]:gap-x-10">
         <div className="min-w-0">
           {/* Verdict */}
-          <header>
+          <header className={live ? "pr-9" : undefined}>
             <h2 className="flex items-baseline gap-2.5 font-display text-[30px] italic leading-[1.1] text-petal sm:text-[34px]">
               <StatusShape light={p.light} size={14} className="translate-y-[-3px]" />
               <span>
@@ -136,8 +150,15 @@ export function PositionCard({
 
           {/* Actions sit above the card link */}
           <div className="relative z-10 mt-5 grid grid-cols-2 items-center gap-3 px-1 sm:flex sm:flex-wrap sm:gap-x-4">
-            {wallet ? (
-              <ReduceActions wallet={wallet} p={p} />
+            {wallet && live ? (
+              <>
+                <Link href={live} className={slant("gold", "card", "col-span-2 sm:basis-full")}>
+                  <SlantLabel>
+                    <ChartIcon size={17} /> Open live chart
+                  </SlantLabel>
+                </Link>
+                <ReduceActions wallet={wallet} p={p} />
+              </>
             ) : (
               <>
                 <button type="button" disabled className={slant("gold", "card")}>
@@ -157,14 +178,6 @@ export function PositionCard({
               Open in Solflare <ExternalIcon size={14} />
             </a>
           </div>
-          {wallet && (
-            <p
-              aria-hidden="true"
-              className="mt-2 text-center text-[13px] text-muted transition group-hover:text-petal sm:text-right"
-            >
-              Live view →
-            </p>
-          )}
         </div>
       </div>
     </article>
