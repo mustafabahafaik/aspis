@@ -56,24 +56,59 @@ body {
   outline-offset: 3px;
 }
 
-/* Shield wall: the bars rise from the baseline once, on first render. */
-@keyframes wall-rise {
-  from {
-    transform: scaleY(0);
+/* Position view: the liquidation line pulses three times on a Danger alert. */
+@keyframes liq-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: none;
   }
-  to {
-    transform: scaleY(1);
+  50% {
+    opacity: 0.35;
+    box-shadow: 0 0 14px 3px var(--rose);
   }
 }
 
-.wall-bar {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: wall-rise 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.liq-pulse.is-pulsing {
+  animation: liq-pulse 0.9s ease-in-out 3;
+}
+
+/* Toasts slide in from the right (desktop) or from the bottom (phones). */
+@keyframes toast-in-right {
+  from {
+    transform: translateX(110%);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes toast-in-up {
+  from {
+    transform: translateY(110%);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.toast-enter {
+  animation: toast-in-up 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (min-width: 768px) {
+  .toast-enter {
+    animation-name: toast-in-right;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wall-bar {
+  .liq-pulse.is-pulsing,
+  .toast-enter {
     animation: none;
   }
 }

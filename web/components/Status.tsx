@@ -1,4 +1,4 @@
-import type { Light } from "@/types/aspis";
+import type { AspisPosition, Light } from "@/types/aspis";
 
 export const VERDICT: Record<Light, { word: string; text: string; border: string }> = {
   red: { word: "Danger", text: "text-rose", border: "border-rose" },
@@ -34,4 +34,18 @@ export function StatusTag({ light }: { light: Light }) {
       {v.word}
     </span>
   );
+}
+
+/** Distance to liquidation, readable even for absurd values (1,472,671%). */
+export function distanceText(d: number): string {
+  if (d >= 1000) return "more than 999%";
+  if (d >= 100) return `${Math.round(d)}%`;
+  return `${d.toFixed(1)}%`;
+}
+
+/** "Danger — 2.1% from liquidation", split so the word can carry the status colour. */
+export function verdict(p: Pick<AspisPosition, "light" | "liqPrice" | "distanceToLiqPct">, distance = p.distanceToLiqPct) {
+  const word = VERDICT[p.light].word;
+  const rest = p.liqPrice == null || distance == null ? " — no liquidation price" : ` — ${distanceText(distance)} from liquidation`;
+  return { word, rest, text: word + rest };
 }

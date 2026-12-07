@@ -39,11 +39,18 @@ export interface AspisPosition {
     ratio: number | null;
     /** The order book between mid and liquidation, bucketed for the Shield wall chart. Null when not computed. */
     wall?: ShieldWall | null;
+    /**
+     * The same wall over only the first 3% from mid (no burstReachPrice or bookEndPrice), present when
+     * the full wall spans more than that; the chart uses it when the full wall is too coarse to read.
+     */
+    wallNear?: ShieldWall | null;
   };
   exit: { slippagePct: number | null; slippageUsd: number | null };
   funding: { hourlyRatePct: number | null; usdPerDay: number | null };
   explanation: string;
   actions: { solflareUrl: string };
+  /** Last hour of 1-minute closes (only for positions whose book was walked). */
+  spark?: number[];
 }
 
 export interface AspisPositionsResponse {

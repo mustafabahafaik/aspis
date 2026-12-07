@@ -20,7 +20,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 /** Re-simulate before signing if the preview is older than this. */
 const RESIMULATE_AFTER_MS = 20_000;
 
-type Fraction = 0.25 | 0.5;
+export type Fraction = 0.25 | 0.5;
 
 export function ReduceActions({ wallet, p }: { wallet: string; p: AspisPosition }) {
   const [open, setOpen] = useState<Fraction | null>(null);
@@ -64,7 +64,7 @@ async function fetchPreview(wallet: string, p: AspisPosition, fraction: Fraction
   return (await res.json()) as ReducePreview;
 }
 
-function ReduceSheet({
+export function ReduceSheet({
   wallet,
   p,
   fraction,

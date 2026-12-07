@@ -106,6 +106,8 @@ export function shieldWall(
   liq: number | null,
   burstUsd: number | null,
   buckets = WALL_BUCKETS,
+  /** Optional: stop the range this far from mid (percent), for a finer view near the price. */
+  maxSpanPct?: number,
 ): ShieldWall | null {
   const levels = side === "long" ? book.bids : book.asks;
   const mid = book.mid;
@@ -115,8 +117,10 @@ export function shieldWall(
   const edge = reachPct !== null ? mid * (1 + (dir * reachPct) / 100) : null;
   if (liq !== null && (liq - mid) * dir <= 0) return null; // already through liquidation
   const bookEndsFirst = liq !== null && edge !== null && Math.abs(edge - mid) < Math.abs(liq - mid);
-  const end = bookEndsFirst ? edge : (liq ?? edge);
+  let end = bookEndsFirst ? edge : (liq ?? edge);
   if (end === null || end === mid) return null;
+  const capped = maxSpanPct !== undefined && Math.abs(end - mid) / mid > maxSpanPct / 100;
+  if (capped) end = mid * (1 + (dir * maxSpanPct!) / 100);
 
   const span = Math.abs(end - mid);
   const usd = new Array<number>(buckets).fill(0);
@@ -130,10 +134,10 @@ export function shieldWall(
     cum += p * q;
     if (burstReachPrice === null && burstUsd && cum >= burstUsd) burstReachPrice = sig(p);
   }
-  if (burstReachPrice === null && burstUsd) burstReachPrice = sig(end);
+  if (burstReachPrice === null && burstUsd && !capped) burstReachPrice = sig(end);
 
   const prices = Array.from({ length: buckets + 1 }, (_, i) => sig(mid + (dir * span * i) / buckets));
-  const bookEndPrice = bookEndsFirst ? sig(end) : null;
+  const bookEndPrice = bookEndsFirst && !capped ? sig(end) : null;
   return { prices, usd: usd.map((u) => Math.round(u)), burstReachPrice, bookEndPrice };
 }
 

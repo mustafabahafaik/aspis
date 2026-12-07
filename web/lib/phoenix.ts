@@ -103,6 +103,34 @@ export const getCandles1m = (symbol: string) =>
     120_000,
   );
 
+export interface PhoenixCandle {
+  time: number; // ms
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  volumeQuote?: number;
+}
+
+/** The last ~6 h of 1m candles, for the Position view's chart (fresher cache than the 24 h set). */
+export const getRecentCandles1m = (symbol: string) =>
+  getJson<PhoenixCandle[]>(`/v1/candles/${encodeURIComponent(symbol)}?timeframe=1m&limit=360`, 20_000);
+
+export interface PhoenixFill {
+  marketSymbol: string;
+  baseQty: string;
+  quoteQty: string;
+  price: string;
+  timestamp: string;
+  transactionSignature: string;
+  instructionType: string;
+}
+
+/** The market's most recent fills (all traders). */
+export const getRecentFills = (symbol: string) =>
+  getJson<{ data: PhoenixFill[] }>(`/v1/trades/${encodeURIComponent(symbol)}/fills?limit=200`, 30_000);
+
 /** Wallet or trader key -> trader state with at least one subaccount, if any. */
 export async function resolveTraderState(key: string): Promise<TraderStateResponse> {
   const direct = await getTraderState(key);

@@ -18,6 +18,9 @@ import { getCandles1m, getMarketStats, getOrderbook, RateLimitedError, resolveTr
 
 import { MAX_DETAILED } from "@/lib/limits"; // book-walk only the largest positions (Phoenix rate-limits bursts)
 
+/** Span of the fine "near" wall, percent from mid. */
+const NEAR_WALL_PCT = 3;
+
 const num = (v: unknown): number | null => {
   const n = Number(typeof v === "object" && v !== null ? (v as { ui?: unknown }).ui : v);
   return Number.isFinite(n) ? n : null;
@@ -103,6 +106,7 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
   for (const r of rows) {
     let sh: AspisPosition["shield"] = { usdToLiq: null, bookExhausted: false, bookCoversPct: null, biggestBurstUsd: null, ratio: null, wall: null };
     let ex: AspisPosition["exit"] = { slippagePct: null, slippageUsd: null };
+    let spark: number[] | undefined;
     if (r.detailed) {
       try {
         const [rawBook, candles] = await Promise.all([getOrderbook(r.symbol), getCandles1m(r.symbol)]);
@@ -113,7 +117,18 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
         // once it is gone nothing visible stands in the way, so the burst
         // comparison holds even when the book thins out before liq.
         const ratio = s.usdToLiq !== null && burst ? Math.round((s.usdToLiq / burst) * 10) / 10 : null;
-        sh = { ...s, biggestBurstUsd: burst, ratio, wall: shieldWall(book, r.side, r.liqPrice, burst) };
+        const wall = shieldWall(book, r.side, r.liqPrice, burst);
+        // A finer wall over the first few percent, for the chart when the full wall is too coarse to read.
+        const wallNear =
+          wall && Math.abs(wall.prices[wall.prices.length - 1] - wall.prices[0]) / wall.prices[0] > NEAR_WALL_PCT / 100
+            ? shieldWall(book, r.side, r.liqPrice, burst, undefined, NEAR_WALL_PCT)
+            : null;
+        sh = { ...s, biggestBurstUsd: burst, ratio, wall, ...(wallNear ? { wallNear } : {}) };
+        // last hour of closes for the card's sparkline (same candles, no extra request)
+        spark = candles
+          .slice(-60)
+          .map((c) => c.close)
+          .filter(Number.isFinite);
         const e = exitCost(book, r.side, r.sizeBase);
         ex = { slippagePct: e.slippagePct, slippageUsd: e.slippageUsd };
         if (!e.filledAll && e.slippagePct !== null) warnings.push(`${r.symbol}: visible book too thin to close the whole position at once.`);
@@ -133,7 +148,7 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
       bookExhausted: sh.bookExhausted,
       ratio: sh.ratio,
     });
-    const pos: AspisPosition = { ...base, shield: sh, exit: ex, light, explanation: "" };
+    const pos: AspisPosition = { ...base, shield: sh, exit: ex, light, explanation: "", ...(spark?.length ? { spark } : {}) };
     pos.explanation = explain(pos);
     out.push(pos);
   }

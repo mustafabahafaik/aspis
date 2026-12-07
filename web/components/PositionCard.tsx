@@ -1,9 +1,9 @@
+import Link from "next/link";
 import type { AspisPosition } from "@/types/aspis";
-import { usdExact } from "@/lib/format";
+import { price, usdCompact, usdExact } from "@/lib/format";
 import { ReduceActions } from "./ReduceActions";
-import { ShieldWallChart, WallSentences } from "./ShieldWall";
 import { slant, SlantLabel } from "./Slant";
-import { StatusShape, VERDICT } from "./Status";
+import { StatusShape, VERDICT, distanceText, verdict } from "./Status";
 import { ExternalIcon } from "./icons";
 
 /** True when the API skipped (or failed) the order-book walk for this position. */
@@ -16,44 +16,43 @@ export function isShieldMissing(p: AspisPosition): boolean {
   );
 }
 
-/** Distance to liquidation, readable even for absurd values (1,472,671%). */
-function distanceText(d: number): string {
-  if (d >= 1000) return "more than 999%";
-  if (d >= 100) return `${Math.round(d)}%`;
-  return `${d.toFixed(1)}%`;
-}
-
 const wholeUsd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
+/**
+ * A position on the wallet page. The whole card opens the live Position view (a stretched link
+ * under the content); the buttons sit above it.
+ */
 export function PositionCard({
   p,
   wallet,
-  shieldMissingReason = "The order book was unavailable just now; the shield will appear on the next refresh.",
+  shieldMissingReason = "The order book was unavailable just now; it will appear on the next refresh.",
 }: {
   p: AspisPosition;
-  /** Owner of the position; enables the reduce preview. */
+  /** Owner of the position; enables the reduce preview and the Position view link. */
   wallet?: string;
   shieldMissingReason?: string;
 }) {
   const v = VERDICT[p.light];
-  const shieldMissing = isShieldMissing(p);
-  const verdict =
-    p.liqPrice == null || p.distanceToLiqPct == null
-      ? `${v.word} — no liquidation price`
-      : `${v.word} — ${distanceText(p.distanceToLiqPct)} from liquidation`;
+  const vt = verdict(p);
+  const burst = p.side === "long" ? "sell" : "buy";
 
   return (
-    <article
-      className={`rounded-[14px] border bg-surface p-5 sm:p-6 ${v.border}`}
-      aria-label={`${p.symbol} ${p.side}: ${verdict}`}
-    >
-      {/* 1. Verdict */}
+    <article className={`group relative rounded-[14px] border bg-surface p-5 transition hover:bg-[#242329] sm:p-6 ${v.border}`}>
+      {wallet && (
+        <Link
+          href={`/w/${encodeURIComponent(wallet)}/${encodeURIComponent(p.id)}`}
+          className="absolute inset-0 rounded-[14px]"
+          aria-label={`Open the live view of ${p.symbol} ${p.side}: ${vt.text}`}
+        />
+      )}
+
+      {/* Verdict */}
       <header>
         <h2 className="flex items-baseline gap-2.5 font-display text-[30px] italic leading-[1.1] text-petal sm:text-[34px]">
           <StatusShape light={p.light} size={14} className="translate-y-[-3px]" />
           <span>
-            <span className={v.text}>{v.word}</span>
-            {verdict.slice(v.word.length)}
+            <span className={v.text}>{vt.word}</span>
+            {vt.rest}
           </span>
         </h2>
         <p className="mt-1.5 text-[14px] text-muted">
@@ -61,21 +60,50 @@ export function PositionCard({
         </p>
       </header>
 
-      {/* 2. Shield wall */}
-      <section className="mt-6" aria-label="Shield wall">
-        {shieldMissing && p.liqPrice != null ? (
-          <p className="rounded-[10px] border border-dashed border-line px-4 py-6 text-center text-[14px] text-muted">
-            Shield not computed. {shieldMissingReason}
+      {/* Last hour + distance */}
+      <div className="mt-5 flex items-end gap-4">
+        <div className="min-w-0 flex-1">
+          {p.spark && p.spark.length > 1 ? (
+            <Sparkline values={p.spark} />
+          ) : (
+            <p className="text-[13px] text-muted">No price history on this card.</p>
+          )}
+          <p className="mt-1 text-[12px] text-muted">Last hour · now {price(p.markPrice)}</p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p className="text-[22px] font-bold leading-none tabular-nums text-petal">
+            {p.distanceToLiqPct != null && p.liqPrice != null ? distanceText(p.distanceToLiqPct) : "—"}
           </p>
-        ) : (
-          <>
-            <ShieldWallChart p={p} />
-            <WallSentences p={p} />
-          </>
-        )}
-      </section>
+          <p className="mt-1 text-[12.5px] text-muted">
+            {p.liqPrice != null ? `to liquidation at ${price(p.liqPrice)}` : "no liquidation price"}
+          </p>
+        </div>
+      </div>
 
-      {/* 3. Three quiet facts */}
+      {/* Shield in $ and × */}
+      <p className="mt-4 rounded-[10px] bg-raised px-4 py-3 text-[15px] leading-snug text-petal">
+        {isShieldMissing(p) ? (
+          <span className="text-muted">Shield not computed. {shieldMissingReason}</span>
+        ) : p.liqPrice == null ? (
+          <>No price can liquidate this position right now.</>
+        ) : p.shield.usdToLiq != null ? (
+          <>
+            <span className="inline-block h-2.5 w-2.5 -translate-y-px rounded-[2px] bg-filigree align-middle" aria-hidden="true" />{" "}
+            Shield <span className="font-bold tabular-nums">{usdCompact(p.shield.usdToLiq)}</span>
+            {p.shield.ratio != null && (
+              <>
+                {" "}· <span className="font-bold tabular-nums">{p.shield.ratio >= 10 ? Math.round(p.shield.ratio) : p.shield.ratio.toFixed(1)}×</span>{" "}
+                today&apos;s biggest one-minute {burst}
+              </>
+            )}
+            {p.shield.bookExhausted && <span className="text-muted"> (the visible book ends first)</span>}
+          </>
+        ) : (
+          <span className="text-muted">No visible {p.side === "long" ? "bids" : "asks"} on Phoenix right now.</span>
+        )}
+      </p>
+
+      {/* Facts */}
       <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-line pt-4 text-[13px] leading-snug">
         <Fact label="Close now costs" value={p.exit.slippageUsd != null ? usdExact(Math.abs(p.exit.slippageUsd)) : "—"} />
         <Fact
@@ -85,11 +113,10 @@ export function PositionCard({
         <Fact label="Unrealized" value={p.uPnlUsd != null ? `${p.uPnlUsd > 0 ? "+" : ""}${usdExact(p.uPnlUsd)}` : "—"} />
       </dl>
 
-      {/* 4. Explanation (the gold band already says it when there is no liquidation price) */}
       {p.liqPrice != null && <p className="mt-4 text-[14px] leading-relaxed text-muted">{p.explanation}</p>}
 
-      {/* 5. Actions */}
-      <div className="mt-5 grid grid-cols-2 items-center gap-3 px-1 sm:flex sm:flex-wrap sm:gap-x-4">
+      {/* Actions sit above the card link */}
+      <div className="relative z-10 mt-5 grid grid-cols-2 items-center gap-3 px-1 sm:flex sm:flex-wrap sm:gap-x-4">
         {wallet ? (
           <ReduceActions wallet={wallet} p={p} />
         ) : (
@@ -111,7 +138,24 @@ export function PositionCard({
           Open in Solflare <ExternalIcon size={14} />
         </a>
       </div>
+      {wallet && (
+        <p aria-hidden="true" className="mt-2 text-center text-[13px] text-muted transition group-hover:text-petal sm:text-right">
+          Live view →
+        </p>
+      )}
     </article>
+  );
+}
+
+function Sparkline({ values }: { values: number[] }) {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${30 - ((v - min) / span) * 28}`).join(" ");
+  return (
+    <svg viewBox="0 0 100 32" preserveAspectRatio="none" className="block h-10 w-full" aria-hidden="true">
+      <polyline points={pts} fill="none" stroke="var(--steel)" strokeWidth={1.75} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
   );
 }
 
