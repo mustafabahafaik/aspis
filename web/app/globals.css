@@ -246,6 +246,67 @@ body {
   }
 }
 
+/* Watch room agents: a soft pulse on a running agent's light, a rose flash when the scanner finds
+   a liquidation, new terminal lines sliding in from below. */
+@keyframes agent-dot-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(226, 201, 143, 0.55);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 6px rgba(226, 201, 143, 0);
+  }
+}
+
+.agent-dot-pulse {
+  animation: agent-dot-pulse 1.8s ease-out infinite;
+}
+
+@keyframes agent-flash {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.agent-flash {
+  animation: agent-flash 1.6s ease-out 1 both;
+}
+
+@keyframes op-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.op-in {
+  animation: op-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.agent-bar {
+  transition: width 1.9s cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-dot-pulse,
+  .op-in {
+    animation: none;
+  }
+  .agent-flash {
+    animation: none;
+    opacity: 0;
+  }
+  .agent-bar {
+    transition: none;
+  }
+}
+
 /* Thin bar that fills until the next auto-refresh. */
 @keyframes refresh-countdown {
   from {

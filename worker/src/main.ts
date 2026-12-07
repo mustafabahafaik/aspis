@@ -9,12 +9,14 @@
  * Env:  PORT (HTTP, default 8080), DATA_DIR, BOT_DISABLED=1, WATCHER_DISABLED=1, LEDGER_DISABLED=1,
  *       plus each component's own variables (see .env.example).
  * HTTP: GET /health, GET /ledger.json, GET /stats.json (aggregate usage counts only),
- *       GET /activity.json?since=<ms> (the Watch room feed: recent real events + live counters)
+ *       GET /activity.json?since=<ms> (the Watch room feed: recent real events + live counters),
+ *       GET /agents.json (live state of the four background agents, from memory)
  */
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { activitySince } from "./activity.js";
+import { type Agent, agents, agentsSnapshot } from "./agents.js";
 import { BotService, PermanentBotError } from "./bot/service.js";
 import { LEDGER, lastLedgerRunAt, startLedger, stopLedger } from "./ledger/index.js";
 import { publicLedger } from "./ledger/public.js";
@@ -33,7 +35,11 @@ process.on("uncaughtException", (err) => console.error("[main] uncaught exceptio
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Keep `run` alive: restart after a failure or an unexpected return, backing off up to 5 min. */
-async function supervise(name: string, run: () => Promise<void>, opts: { minBackoffMs?: number } = {}): Promise<void> {
+async function supervise(
+  name: string,
+  run: () => Promise<void>,
+  opts: { minBackoffMs?: number; agents?: Agent[] } = {},
+): Promise<void> {
   let backoff = opts.minBackoffMs ?? 5_000;
   for (;;) {
     const t0 = Date.now();
@@ -41,13 +47,16 @@ async function supervise(name: string, run: () => Promise<void>, opts: { minBack
       await run();
       if (stopping) return;
       console.error(`[main] ${name} stopped unexpectedly; restarting in ${backoff / 1000}s`);
+      opts.agents?.forEach((a) => a.fail("Stopped unexpectedly; restarting", Date.now() + backoff));
     } catch (err) {
       if (stopping) return;
       if (err instanceof PermanentBotError) {
         console.error(`[main] ${name} disabled: ${err.message}`);
+        opts.agents?.forEach((a) => a.disable(`Off: ${err.message}`));
         return;
       }
       console.error(`[main] ${name} crashed: ${(err as Error)?.message ?? err}; restarting in ${backoff / 1000}s`);
+      opts.agents?.forEach((a) => a.fail((err as Error)?.message ?? String(err), Date.now() + backoff));
     }
     if (Date.now() - t0 > 10 * 60_000) backoff = opts.minBackoffMs ?? 5_000; // it ran fine for a while
     await sleep(backoff);
@@ -64,13 +73,23 @@ if (seedLedger()) console.log(`[main] seeded ${join(LEDGER_DIR, "ledger.json")} 
 const bot = new BotService();
 const enabled = { watcher: !flag("WATCHER_DISABLED"), ledger: !flag("LEDGER_DISABLED"), bot: !flag("BOT_DISABLED") };
 const tasks: Promise<void>[] = [];
-if (enabled.watcher) tasks.push(supervise("watcher", startWatcher));
-else console.log("[main] watcher disabled (WATCHER_DISABLED)");
-if (enabled.ledger) tasks.push(supervise("ledger", () => startLedger()));
-else console.log("[main] ledger resolver disabled (LEDGER_DISABLED)");
+if (enabled.watcher) tasks.push(supervise("watcher", startWatcher, { agents: [agents.watcher, agents.scanner] }));
+else {
+  console.log("[main] watcher disabled (WATCHER_DISABLED)");
+  agents.watcher.disable("Off on this server (WATCHER_DISABLED)");
+  agents.scanner.disable("Off on this server (WATCHER_DISABLED)");
+}
+if (enabled.ledger) tasks.push(supervise("ledger", () => startLedger(), { agents: [agents.ledger] }));
+else {
+  console.log("[main] ledger resolver disabled (LEDGER_DISABLED)");
+  agents.ledger.disable("Off on this server (LEDGER_DISABLED)");
+}
 // 409 (another instance polling, e.g. during a redeploy) clears up by itself: retry from 30 s
-if (enabled.bot) tasks.push(supervise("bot", () => bot.run(), { minBackoffMs: 30_000 }));
-else console.log("[main] bot disabled (BOT_DISABLED)");
+if (enabled.bot) tasks.push(supervise("bot", () => bot.run(), { minBackoffMs: 30_000, agents: [agents.bot] }));
+else {
+  console.log("[main] bot disabled (BOT_DISABLED)");
+  agents.bot.disable("Off on this server (BOT_DISABLED)");
+}
 
 // ---------- HTTP ----------
 const iso = (t: number | null) => (t ? new Date(t).toISOString() : null);
@@ -166,11 +185,19 @@ const server = createServer(async (req, res) => {
       return json(500, { error: "activity_unavailable" }, { "cache-control": "no-store" });
     }
   }
+  if (url.pathname === "/agents.json") {
+    return json(200, { serverTime: Date.now(), agents: agentsSnapshot() }, { "cache-control": "no-store" });
+  }
   if (url.pathname === "/")
-    return json(200, { service: "aspis-worker", endpoints: ["/health", "/ledger.json", "/stats.json", "/activity.json"] });
+    return json(200, {
+      service: "aspis-worker",
+      endpoints: ["/health", "/ledger.json", "/stats.json", "/activity.json", "/agents.json"],
+    });
   return json(404, { error: "not_found" });
 });
-server.listen(PORT, () => console.log(`[main] http on :${PORT} (/health, /ledger.json, /stats.json, /activity.json)`));
+server.listen(PORT, () =>
+  console.log(`[main] http on :${PORT} (/health, /ledger.json, /stats.json, /activity.json, /agents.json)`),
+);
 
 // ---------- shutdown ----------
 async function shutdown(signal: string) {

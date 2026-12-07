@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import type { AgentsResponse } from "@/lib/agents";
+import { useAgents } from "@/lib/useAgents";
 import type { ActivityEvent, ActivityKind, ActivityResponse, ActivityStats, Riskiest } from "@/lib/activity";
 import type { AspisPosition } from "@/types/aspis";
 import { fetchPositions } from "@/lib/api";
@@ -9,12 +11,18 @@ import { usdCompact } from "@/lib/format";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 import { AspisShield, type ShieldPulse } from "../AspisShield";
 import { StatusShape, VERDICT, distanceText } from "../Status";
+import { AgentsPanel } from "./AgentsPanel";
 
 /**
  * The Watch room: Aspis's real work as it happens. Polls /api/activity every 5 s (the worker's
- * activity feed), backfills the last 30 minutes on first load. Nothing here is simulated.
+ * activity feed), backfills the last 30 minutes on first load, and /api/agents every 2 s (the
+ * worker's four background loops). Nothing here is simulated.
  */
 const POLL_MS = 5_000;
+const AGENTS_POLL_MS = 2_000;
+/** Key band: 90 s a turn (0.67 rpm) while every agent waits; 3× (2 rpm) while any of them works. */
+const SPIN_IDLE = 1;
+const SPIN_BUSY = 3;
 const WINDOW_MS = 30 * 60_000;
 const MAX_LOG = 120;
 const LANES = ["SOL", "BTC", "ETH", "NVDA", "TSLA"] as const;
@@ -47,6 +55,48 @@ export function WatchRoom() {
   useEffect(() => {
     reducedRef.current = reduced;
   }, [reduced]);
+  // event ids that already sent a pulse (a liquidation can arrive from the agents and the feed)
+  const pulsedRef = useRef(new Set<string>());
+  const pulseTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  const [flashId, setFlashId] = useState<string | null>(null);
+
+  const pulse = useCallback((eventId: string, color: string, strong: boolean, delay = 0) => {
+    if (pulsedRef.current.has(eventId)) return;
+    pulsedRef.current.add(eventId);
+    if (reducedRef.current) return;
+    const id = `${eventId}-p`;
+    const add = setTimeout(() => {
+      setPulses((p) => [...p, { id, color, strong }]);
+      const drop = setTimeout(() => setPulses((p) => p.filter((x) => x.id !== id)), 2_600);
+      pulseTimers.current.add(drop);
+    }, delay);
+    pulseTimers.current.add(add);
+  }, []);
+  useEffect(() => {
+    const timers = pulseTimers.current;
+    return () => timers.forEach(clearTimeout);
+  }, []);
+
+  // the agents: when the scanner reports a new liquidation, flash its card and pulse the shield
+  const onAgents = useCallback(
+    (next: AgentsResponse, prev: AgentsResponse | null) => {
+      const find = next.agents.find((a) => a.id === "scanner")?.lastFind;
+      const before = prev?.agents.find((a) => a.id === "scanner")?.lastFind;
+      if (!prev || !find) {
+        if (find) pulsedRef.current.add(find.eventId); // already known on first load
+        return;
+      }
+      if (find.eventId === before?.eventId) return;
+      setFlashId(find.eventId);
+      pulse(find.eventId, KIND.liquidation.color, true);
+    },
+    [pulse],
+  );
+  const agentsFeed = useAgents(AGENTS_POLL_MS, onAgents);
+  const anyRunning =
+    agentsFeed.kind === "live" && agentsFeed.data.agents.some((a) => a.state === "running");
+  const shieldRef = useRef<HTMLElement>(null);
+  useSpinRate(shieldRef, anyRunning ? SPIN_BUSY : SPIN_IDLE, !reduced);
 
   // clock for "N s ago" and the scrolling lanes
   useEffect(() => {
@@ -58,7 +108,6 @@ export function WatchRoom() {
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const timers = new Set<ReturnType<typeof setTimeout>>();
     const controller = new AbortController();
     const seen = new Set<string>();
     let since = Date.now() - WINDOW_MS;
@@ -84,17 +133,9 @@ export function WatchRoom() {
         setStatus({ kind: "live" });
         if (!first && incoming.length) {
           setFresh(new Set(incoming.map((e) => e.id)));
-          if (!reducedRef.current) {
-            incoming.slice(0, 4).forEach((e, i) => {
-              const id = `${e.id}-p`;
-              const add = setTimeout(() => {
-                setPulses((p) => [...p, { id, color: KIND[e.kind].color, strong: e.kind === "liquidation" }]);
-                const drop = setTimeout(() => setPulses((p) => p.filter((x) => x.id !== id)), 2_600);
-                timers.add(drop);
-              }, i * 320);
-              timers.add(add);
-            });
-          }
+          incoming.slice(0, 4).forEach((e, i) => pulse(e.id, KIND[e.kind].color, e.kind === "liquidation", i * 320));
+        } else if (first) {
+          incoming.forEach((e) => pulsedRef.current.add(e.id));
         }
         first = false;
       } catch (err) {
@@ -109,9 +150,8 @@ export function WatchRoom() {
       alive = false;
       controller.abort();
       clearTimeout(timer);
-      timers.forEach(clearTimeout);
     };
-  }, []);
+  }, [pulse]);
 
   const inWindow = useMemo(() => events.filter((e) => e.at >= now - WINDOW_MS), [events, now]);
   const log = inWindow.slice(0, MAX_LOG);
@@ -130,16 +170,19 @@ export function WatchRoom() {
         <FeedBadge status={status} fetchedAt={fetchedAt} now={now} />
       </div>
 
+      <AgentsPanel feed={agentsFeed} now={now} animate={!reduced} flashId={flashId} />
+
       <div className="mt-6 grid gap-4 lg:h-[clamp(480px,calc(100svh-430px),760px)] lg:grid-cols-[minmax(0,370px)_minmax(0,1fr)_minmax(0,320px)]">
         {/* center: the shield */}
         <section
+          ref={shieldRef}
           aria-label="Shield"
           className="relative order-1 flex flex-col items-center justify-center overflow-hidden rounded-[14px] border border-line bg-surface px-4 py-6 lg:order-2"
         >
           <AspisShield
             idle={!reduced}
             pulses={pulses}
-            title="Aspis shield; each event sends a ring out"
+            title={`Aspis shield; each event sends a ring out${anyRunning ? "; turning faster while an agent works" : ""}`}
             className="h-[210px] w-[210px] sm:h-[260px] sm:w-[260px] lg:h-[min(380px,70%)] lg:w-[min(380px,70%)]"
           />
           <p className="mt-5 text-center font-display text-[24px] italic leading-tight text-petal">
@@ -191,6 +234,29 @@ export function WatchRoom() {
       <Lanes events={inWindow} now={reduced ? (fetchedAt ?? now) : now} animate={!reduced} />
     </div>
   );
+}
+
+/**
+ * Eases the shield's key-band rotation to `rate` × its base speed, keeping its angle (a CSS
+ * animation's playbackRate changes speed without a jump).
+ */
+function useSpinRate(ref: RefObject<HTMLElement | null>, rate: number, enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return;
+    const anim = ref.current?.querySelector(".shield-key-spin")?.getAnimations?.()[0];
+    if (!anim) return;
+    const from = anim.playbackRate;
+    if (from === rate) return;
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - t0) / 1_800);
+      anim.playbackRate = from + (rate - from) * (1 - (1 - k) ** 3);
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [ref, rate, enabled]);
 }
 
 function FeedBadge({ status, fetchedAt, now }: { status: Status; fetchedAt: number | null; now: number }) {

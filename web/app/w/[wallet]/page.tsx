@@ -13,7 +13,7 @@ export const viewport: Viewport = { themeColor: "#17161a", colorScheme: "dark" }
 export default function WalletPage() {
   return (
     <main className="mx-auto w-full max-w-[560px] flex-1 px-5 pb-14 font-ui text-petal">
-      <SiteHeader />
+      <SiteHeader agents />
       {/* useParams reads the URL, so the view streams in behind a prerendered skeleton. */}
       <Suspense
         fallback={

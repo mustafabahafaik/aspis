@@ -6,6 +6,7 @@ import { Bot, GrammyError, InlineKeyboard, type Context } from "grammy";
 import type { BotConfig as GrammyBotConfig } from "grammy";
 import { ApiError, fetchLiquidations, fetchPositions, RateLimiter, type AspisPositionsResponse, type LiquidationEntry } from "./api.js";
 import { recordActivity } from "../activity.js";
+import { agents, dur } from "../agents.js";
 import type { BotConfig } from "./config.js";
 import { alertText, clip, digestLine, digestText, DISCLAIMER, esc, lastSeenSummary, shortWallet, statusText } from "./format.js";
 import { appendLedger, newLedgerEntry, type LedgerEntry } from "./ledger.js";
@@ -91,6 +92,25 @@ export class AspisBot {
     this.bot = new Bot(cfg.token, opts.botInfo ? { botInfo: opts.botInfo } : undefined);
     this.limiter = new RateLimiter(cfg.apiGapMs);
     this.registerCommands();
+    // agents panel: every Telegram call except empty long polls, without chat ids or text
+    this.bot.api.config.use(async (prev, method, payload, signal) => {
+      const t0 = performance.now();
+      try {
+        const res = await prev(method, payload, signal);
+        const ms = performance.now() - t0;
+        if (method === "getUpdates") {
+          const n = res.ok && Array.isArray(res.result) ? res.result.length : 0;
+          if (!res.ok) agents.bot.op(`getUpdates → ${res.error_code}`, false);
+          else if (n) agents.bot.op(`getUpdates → ${n} update${n === 1 ? "" : "s"}`);
+        } else {
+          agents.bot.op(`${method} → ${res.ok ? "ok" : res.error_code} · ${dur(ms)}`, res.ok);
+        }
+        return res;
+      } catch (err) {
+        if (method !== "getUpdates" || !signal?.aborted) agents.bot.op(`${method} → network error`, false);
+        throw err;
+      }
+    });
     this.bot.catch((err) => log("handler error:", err.error instanceof Error ? err.error.message : err.error));
   }
 
@@ -191,6 +211,7 @@ export class AspisBot {
     }
     appendLedger(this.cfg.ledgerPath, ledger);
     this.store.recordAlerts(1, now);
+    agents.bot.count("alertsSent");
     // Watch room: anonymous (no chat, no wallet)
     recordActivity({
       kind: "alert",
@@ -215,6 +236,7 @@ export class AspisBot {
       if (!ok) continue;
       for (const d of chat.digest) appendLedger(this.cfg.ledgerPath, d.ledger);
       this.store.recordAlerts(chat.digest.length, now);
+      agents.bot.count("alertsSent", chat.digest.length);
       recordActivity({
         kind: "alert",
         text: `Telegram digest sent: ${chat.digest.length} alert${chat.digest.length === 1 ? "" : "s"}`,
@@ -232,9 +254,12 @@ export class AspisBot {
   /** Poll one wallet and evaluate it for every chat watching it. */
   async pollWallet(wallet: string): Promise<void> {
     let resp: AspisPositionsResponse;
+    const t0 = performance.now();
     try {
       resp = await fetchPositions(this.cfg, this.limiter, wallet);
+      agents.bot.op(`positions ${shortWallet(wallet)} → 200 · ${resp.positions.length} open · ${dur(performance.now() - t0)}`);
     } catch (err) {
+      agents.bot.op(`positions ${shortWallet(wallet)} → ${err instanceof ApiError && err.status ? err.status : "error"}`, false);
       if (err instanceof ApiError && err.busy) {
         log(`${shortWallet(wallet)}: rate-limited (${err.status}); backing off ${this.cfg.backoffMs / 1000}s, keeping last state`);
         await this.sleep(this.cfg.backoffMs);
@@ -249,8 +274,11 @@ export class AspisBot {
     const getLiqs = async () => {
       if (liqs === undefined) {
         try {
+          const t1 = performance.now();
           liqs = await fetchLiquidations(this.cfg, this.limiter, wallet);
+          agents.bot.op(`liquidation-history ${shortWallet(wallet)} → 200 · ${dur(performance.now() - t1)}`);
         } catch (err) {
+          agents.bot.op(`liquidation-history ${shortWallet(wallet)} → error`, false);
           liqs = null;
           log(`${shortWallet(wallet)}: liquidation history unavailable (${(err as Error).message})`);
         }
@@ -300,24 +328,38 @@ export class AspisBot {
   }
 
   async runLoop(): Promise<void> {
+    const agent = agents.bot;
     while (!this.stopping) {
       const started = Date.now();
       const wallets = [...this.store.watchers().keys()];
-      for (const w of wallets) {
+      const sentBefore = agent.s.today.alertsSent ?? 0;
+      agent.begin("Checking watched wallets", wallets.length);
+      for (const [i, w] of wallets.entries()) {
         if (this.stopping) break;
+        agent.step(`Checking wallet ${i + 1}/${wallets.length} · ${shortWallet(w)}`, i);
         try {
           await this.pollWallet(w);
+          agent.count("walletChecks");
         } catch (err) {
           log(`poll ${shortWallet(w)} crashed: ${(err as Error).message}`);
         }
       }
       try {
+        agent.step("Sending hourly digests that are due");
         await this.sendDigests();
       } catch (err) {
         log(`digest failed: ${(err as Error).message}`);
       }
+      const sent = Math.max(0, (agent.s.today.alertsSent ?? 0) - sentBefore);
+      agent.end(
+        wallets.length
+          ? `${wallets.length} wallet${wallets.length === 1 ? "" : "s"} checked, ${sent} alert${sent === 1 ? "" : "s"} sent in ${((Date.now() - started) / 1000).toFixed(1)} s`
+          : "No wallets watched in Telegram yet",
+      );
       if (this.stopping) break;
-      await this.sleep(Math.max(1_000, this.cfg.cycleMs - (Date.now() - started)));
+      const delay = Math.max(1_000, this.cfg.cycleMs - (Date.now() - started));
+      agent.wait("Polling Telegram for commands", Date.now() + delay);
+      await this.sleep(delay);
     }
   }
 
@@ -334,7 +376,8 @@ export class AspisBot {
     b.use(async (ctx, next) => {
       const text = ctx.message?.text ?? "";
       const cmd = text.startsWith("/") ? text.slice(1).split(/[\s@]/)[0].toLowerCase() : "";
-      if (ctx.chat && KNOWN_COMMANDS.has(cmd)) {
+      const known = !!ctx.chat && KNOWN_COMMANDS.has(cmd);
+      if (ctx.chat && known) {
         this.store.recordCommand(cmd);
         this.store.recordChat(ctx.chat.id);
         try {
@@ -343,7 +386,12 @@ export class AspisBot {
           log("could not save usage:", (err as Error).message);
         }
       }
+      const t0 = performance.now();
       await next();
+      if (known) {
+        agents.bot.count("commandsHandled");
+        agents.bot.op(`/${cmd} handled · ${dur(performance.now() - t0)}`);
+      }
     });
     b.command("start", (ctx) => ctx.reply(START, { parse_mode: "HTML" }));
     b.command("help", (ctx) => ctx.reply(HELP, { parse_mode: "HTML" }));

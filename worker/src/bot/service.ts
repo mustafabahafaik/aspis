@@ -3,6 +3,7 @@
  * and the single-process worker (src/main.ts).
  */
 import { GrammyError } from "grammy";
+import { agents } from "../agents.js";
 import { AspisBot, PUBLIC_COMMANDS } from "./app.js";
 import { loadConfig } from "./config.js";
 import { Store, usageStats, type UsageStats } from "./store.js";
@@ -19,6 +20,7 @@ export class BotService {
   async run(): Promise<void> {
     const cfg = loadConfig();
     if (!cfg.token) throw new PermanentBotError("TELEGRAM_BOT_TOKEN is missing");
+    agents.bot.wait("Connecting to Telegram", null);
     const store = (this.store = new Store(cfg.statePath).load());
     const app = (this.app = new AspisBot(cfg, store));
 
@@ -43,6 +45,7 @@ export class BotService {
         onStart: (me) => {
           this.running = true;
           console.log(`[bot] @${me.username} is up (long polling).`);
+          agents.bot.wait("Polling Telegram for commands", null);
           void app.runLoop();
         },
       });

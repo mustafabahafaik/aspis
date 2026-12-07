@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { recordActivity, shortWallet } from "../activity.js";
+import { agents, dur, opPath } from "../agents.js";
 import { DATA_DIR, LEDGER_DIR, RAW_DIR } from "../paths.js";
 import { anchorNewEvents, anchorEnabled } from "./anchor.js";
 import { type Candle, PhoenixClient, candles1m, liquidationHistory, openPositionsNow } from "./phoenix.js";
@@ -49,6 +50,13 @@ const METHOD = [
 ];
 
 const client = new PhoenixClient(REST, 2_000);
+const agent = agents.ledger;
+client.onRequest = (path, status, ms) => {
+  const candles = path.match(/^\/v1\/candles\/([^?]+)\?timeframe=(\w+)/);
+  const label = candles ? `candles ${decodeURIComponent(candles[1])} ${candles[2]}` : `GET ${opPath(path)}`;
+  agent.op(`${label} → ${status} · ${dur(ms)}`, status === 200 || status === 404);
+  agent.count("requests");
+};
 
 function loadLedger(): Map<string, LedgerEvent> {
   if (!existsSync(LEDGER)) return new Map();
@@ -129,6 +137,7 @@ const moveWords = (pct: number) => `${Math.abs(pct).toFixed(2)}% ${pct >= 0 ? "a
 
 export async function runLedgerCycle(): Promise<void> {
   const t0 = Date.now();
+  agent.begin("Reading recorded positions, fills and alerts");
   const stored = loadLedger();
   const rows = await readPositionRows(RAW_DIR);
   const fills = await readLiquidationFills(RAW_DIR);
@@ -139,6 +148,13 @@ export async function runLedgerCycle(): Promise<void> {
 
   const now = Date.now();
   const work = [...stored.values()].map((ev) => ({ ev, d: due(ev, now) })).filter((w) => w.d.m15 || w.d.h1 || w.d.status);
+  const totalDue = work.filter((w) => w.d.m15 || w.d.h1).length + work.filter((w) => w.d.status).length;
+  let doneDue = 0;
+  agent.step(
+    `${stored.size} events, ${work.length} with an outcome due${added ? ` · ${added} new` : ""}`,
+    0,
+    totalDue,
+  );
 
   // ---- prices: candles per symbol over the needed windows ----
   const priceWork = work.filter((w) => w.d.m15 || w.d.h1);
@@ -153,6 +169,7 @@ export async function runLedgerCycle(): Promise<void> {
   for (const [symbol, list] of needs) {
     const got: Candle[] = [];
     for (const [a, b] of intervals(list)) {
+      agent.step(`Fetching ${symbol} 1-minute candles`);
       try {
         got.push(...(await candles1m(client, symbol, a, b)));
       } catch (err) {
@@ -185,6 +202,7 @@ export async function runLedgerCycle(): Promise<void> {
     resolvedNow.set(ev.id, r);
   };
   for (const { ev, d } of priceWork) {
+    agent.step(`Resolving outcome ${doneDue + 1}/${totalDue} · ${ev.symbol} ${ev.side}`, doneDue);
     const series: PriceSeries[] = [candleSeries(candles.get(ev.symbol) ?? [])];
     const attempt = (h: number) => horizonOutcome(ev, h, series, now);
     let m15 = d.m15 ? attempt(H15) : null;
@@ -196,6 +214,7 @@ export async function runLedgerCycle(): Promise<void> {
     }
     if (m15) (ev.outcome.m15 = m15), resolved++, noteResolved(ev, `after 15 min ${moveWords(m15.adverseMovePct)}`);
     if (h1) (ev.outcome.h1 = h1), resolved++, noteResolved(ev, `after 1 h ${moveWords(h1.adverseMovePct)}`);
+    doneDue++;
   }
 
   // ---- liquidated / closed / open ----
@@ -203,6 +222,7 @@ export async function runLedgerCycle(): Promise<void> {
   const history = new Map<string, Awaited<ReturnType<typeof liquidationHistory>> | null>();
   for (const wallet of new Set(statusWork.map((w) => w.ev.wallet))) {
     const since = Math.min(...statusWork.filter((w) => w.ev.wallet === wallet).map((w) => Date.parse(w.ev.ts))) - 20 * MIN;
+    agent.step(`Reading liquidation history · ${shortWallet(wallet)}`);
     try {
       history.set(wallet, await liquidationHistory(client, wallet, since));
     } catch (err) {
@@ -212,6 +232,7 @@ export async function runLedgerCycle(): Promise<void> {
   }
   const live = new Map<string, Awaited<ReturnType<typeof openPositionsNow>>>();
   for (const { ev } of statusWork) {
+    agent.step(`Resolving outcome ${doneDue + 1}/${totalDue} · ${ev.symbol} ${ev.side}`, doneDue);
     const end = Date.parse(ev.ts) + H1;
     let liveOpen: boolean | null = null;
     if (!trackedRows(ev, rows).length && now - end <= LIVE_CHECK_WINDOW_MS) {
@@ -221,7 +242,9 @@ export async function runLedgerCycle(): Promise<void> {
     }
     const st = statusOutcome(ev, { rows, fills, history: history.get(ev.wallet) ?? null, liveOpen, now });
     if (st) (ev.outcome.status = st), resolved++, noteResolved(ev, STATUS_WORDS[st.status], st.status);
+    doneDue++;
   }
+  agent.count("outcomesResolved", resolved);
 
   save(stored); // generatedAt doubles as "last checked"
   for (const { ev, parts, tag } of resolvedNow.values()) {
@@ -252,6 +275,7 @@ export async function runLedgerCycle(): Promise<void> {
 
   const all = [...stored.values()];
   const pending = all.filter((e) => !e.outcome.h1 || !e.outcome.status).length;
+  agent.end(`${resolved} outcome${resolved === 1 ? "" : "s"} resolved, ${pending} pending in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   console.log(
     `[ledger] ${new Date().toISOString()} ${all.length} events (telegram ${all.filter((e) => e.source === "telegram").length}, ` +
       `radar ${all.filter((e) => e.source === "radar").length}), +${added} new, ${resolved} outcomes resolved, ` +
@@ -272,9 +296,11 @@ export async function startLedger(opts: { once?: boolean } = {}): Promise<void> 
       await runLedgerCycle();
     } catch (err) {
       console.error("[ledger] cycle failed:", (err as Error).message);
+      agent.op(`cycle failed: ${(err as Error).message.slice(0, 60)}`, false);
       if (opts.once) process.exitCode = 1;
     }
     if (opts.once || stopping) return;
+    agent.wait("Waiting for outcomes to come due", Date.now() + EVERY_MS);
     await new Promise<void>((r) => {
       const t = setTimeout(r, EVERY_MS);
       wake = () => {

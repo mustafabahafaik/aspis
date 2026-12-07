@@ -22,6 +22,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasActivity, hashRef, recordActivity, shortWallet } from "./activity.js";
+import { type Agent, agents, dur, opPath } from "./agents.js";
 import { RAW_DIR, WATCHLIST, seedWatchlist } from "./paths.js";
 
 const REST_URL = process.env.PHOENIX_REST ?? "https://perp-api.phoenix.trade";
@@ -82,14 +83,29 @@ function append(bucket: string, obj: unknown): void {
 
 // ---------- HTTP with 429 backoff ----------
 let cooldownUntil = 0;
-async function getJson(path: string): Promise<{ status: number; body: any }> {
+/** GET from Phoenix; `agent` gets an op line for it unless `quiet` (the caller writes its own). */
+async function getJson(path: string, agent: Agent, quiet = false): Promise<{ status: number; body: any; ms: number }> {
   const wait = cooldownUntil - Date.now();
-  if (wait > 0) await sleep(wait);
-  const res = await fetch(`${REST_URL}${path}`);
+  if (wait > 0) {
+    agent.step(`Phoenix asked to slow down · pausing ${Math.ceil(wait / 1000)} s`);
+    await sleep(wait);
+  }
+  const t0 = performance.now();
+  let res: Response;
+  try {
+    res = await fetch(`${REST_URL}${path}`);
+  } catch (err) {
+    agent.op(`GET ${opPath(path)} → network error`, false);
+    throw err;
+  }
   const text = await res.text();
+  const ms = performance.now() - t0;
   if (res.status === 429) {
     cooldownUntil = Date.now() + 15_000;
     console.warn(`[http] 429 rate limited on ${path} — pausing 15s`);
+    agent.op(`GET ${opPath(path)} → 429 · pausing 15 s`, false);
+  } else if (!quiet) {
+    agent.op(`GET ${opPath(path)} → ${res.status} · ${dur(ms)}`, res.ok);
   }
   let body: any = text;
   try {
@@ -97,13 +113,13 @@ async function getJson(path: string): Promise<{ status: number; body: any }> {
   } catch {
     /* keep text */
   }
-  return { status: res.status, body };
+  return { status: res.status, body, ms };
 }
 
 // ---------- shared: mark prices for all markets ----------
-async function markPrices(): Promise<Map<string, number>> {
+async function markPrices(agent: Agent): Promise<Map<string, number>> {
   const out = new Map<string, number>();
-  const r = await getJson("/v1/markets/stats/latest");
+  const r = await getJson("/v1/markets/stats/latest", agent);
   for (const m of r.body?.markets ?? []) {
     if (m?.symbol && Number.isFinite(Number(m.mark_price))) out.set(m.symbol, Number(m.mark_price));
   }
@@ -138,16 +154,20 @@ async function pollPositions(): Promise<void> {
     return;
   }
   const t0 = Date.now();
-  const marks = await markPrices();
+  const agent = agents.watcher;
+  agent.begin("Reading mark prices for all markets", list.length);
+  const marks = await markPrices(agent);
   await sleep(GAP_MS);
   let rows = 0;
   let riskiest: RiskiestPosition | null = null;
   const seen = new Set<string>();
-  for (const { wallet, pda } of list) {
+  for (const [i, { wallet, pda }] of list.entries()) {
     if (stopping) return;
+    agent.step(`Reading wallet ${i + 1}/${list.length} · ${shortWallet(wallet)}`, i);
     try {
       const q = pda !== undefined ? `?traderPdaIndex=${pda}` : "";
-      const r = await getJson(`/v1/trader/state/${encodeURIComponent(wallet)}${q}`);
+      const r = await getJson(`/v1/trader/state/${encodeURIComponent(wallet)}${q}`, agent);
+      agent.count("walletsPolled");
       if (r.status !== 200) {
         console.log(`[pos] ${wallet.slice(0, 6)}… HTTP ${r.status}`);
         await sleep(GAP_MS);
@@ -193,6 +213,7 @@ async function pollPositions(): Promise<void> {
           };
           append("positions", row);
           rows++;
+          agent.count("positionsRead");
           if (distPct !== null && hasLiq) {
             if (!riskiest || distPct < riskiest.distPct) {
               riskiest = { wallet, sub: row.sub, symbol: p.symbol, side, distPct: row.distPct!, mark, liq: liq!, valueUsd: row.value, at: Date.now() };
@@ -232,6 +253,7 @@ async function pollPositions(): Promise<void> {
     } catch (err: any) {
       console.log(`[pos] ${wallet.slice(0, 6)}… error ${err?.message ?? err}`);
     }
+    agent.step(`Reading wallet ${i + 1}/${list.length} · ${shortWallet(wallet)}`, i + 1);
     await sleep(GAP_MS);
   }
   lastPositionsPollAt = Date.now();
@@ -240,6 +262,7 @@ async function pollPositions(): Promise<void> {
   watcherState.lastPoll = { at: lastPositionsPollAt, wallets: list.length, positions: rows, ms };
   watcherState.riskiest = riskiest;
   watcherState.wallets = list.map((w) => w.wallet);
+  agent.end(`${list.length} wallet${list.length === 1 ? "" : "s"}, ${rows} position${rows === 1 ? "" : "s"} in ${(ms / 1000).toFixed(1)} s`);
   recordActivity({
     kind: "poll",
     text: `Checked ${list.length} wallet${list.length === 1 ? "" : "s"}, ${rows} position${rows === 1 ? "" : "s"} in ${(ms / 1000).toFixed(1)} s`,
@@ -253,9 +276,16 @@ const seenFills = new Set<string>();
 let fillsChecked = 0;
 
 async function pollFills(): Promise<void> {
-  for (const symbol of SYMBOLS) {
+  const agent = agents.scanner;
+  agent.begin(`Checking ${SYMBOLS[0]} fills`, SYMBOLS.length);
+  let newTotal = 0;
+  let liqTotal = 0;
+  for (const [i, symbol] of SYMBOLS.entries()) {
+    if (stopping) return;
+    agent.step(`Checking ${symbol} fills · market ${i + 1}/${SYMBOLS.length}`, i);
     try {
-      const r = await getJson(`/v1/trades/${encodeURIComponent(symbol)}/fills?limit=200`);
+      const r = await getJson(`/v1/trades/${encodeURIComponent(symbol)}/fills?limit=200`, agent, true);
+      let fresh = 0;
       // one Watch room event per liquidation transaction (it can fill at several prices)
       const liqs = new Map<string, { market: string; at: number; usd: number; base: number }>();
       if (r.status === 200) {
@@ -264,6 +294,7 @@ async function pollFills(): Promise<void> {
           if (seenFills.has(key)) continue;
           seenFills.add(key);
           fillsChecked++;
+          fresh++;
           if (/liquidat/i.test(String(f.instructionType ?? ""))) {
             append("liquidations", f);
             const sig = String(f.transactionSignature ?? key);
@@ -277,12 +308,15 @@ async function pollFills(): Promise<void> {
           }
         }
       }
+      newTotal += fresh;
+      agent.count("fillsChecked", fresh);
+      let found = 0;
       for (const [sig, g] of liqs) {
         const ref = hashRef(sig);
         // only recent ones (the first poll after a start sees the last 200 fills), each once
         if (Date.now() - g.at > 6 * 3600_000 || hasActivity(ref)) continue;
         const sold = g.base < 0;
-        recordActivity({
+        const ev = recordActivity({
           at: g.at,
           kind: "liquidation",
           text: `${g.market} ${sold ? "long" : "short"} liquidated, ${sold ? "sold" : "bought"} into the book`,
@@ -291,13 +325,29 @@ async function pollFills(): Promise<void> {
           usd: Math.round(g.usd * 100) / 100,
           ref,
         });
+        found++;
+        agent.count("liquidationsFound");
+        agent.found(ev.id, g.at);
+      }
+      liqTotal += found;
+      if (r.status === 200) {
+        agent.op(
+          `fills ${symbol} → 200 · ${fresh} new${found ? ` · ${found} liquidation${found === 1 ? "" : "s"}` : ""} · ${dur(r.ms)}`,
+        );
+      } else if (r.status !== 429) {
+        agent.op(`fills ${symbol} → ${r.status} · ${dur(r.ms)}`, false);
       }
     } catch (err: any) {
       console.log(`[liq] ${symbol} error ${err?.message ?? err}`);
+      agent.op(`fills ${symbol} → ${String(err?.message ?? err).slice(0, 60)}`, false);
     }
+    agent.step(`Checking ${symbol} fills · market ${i + 1}/${SYMBOLS.length}`, i + 1);
     await sleep(GAP_MS);
   }
   if (seenFills.size > 50_000) seenFills.clear(); // keep memory bounded
+  agent.end(
+    `${SYMBOLS.length} markets, ${newTotal} new fill${newTotal === 1 ? "" : "s"}, ${liqTotal} liquidation${liqTotal === 1 ? "" : "s"}`,
+  );
 }
 
 /** Distinct liquidation transactions with a fill timestamp today (UTC), from today's liquidations.ndjson. */
@@ -323,15 +373,18 @@ export function liquidationsToday(): number {
 }
 
 // ---------- loops (sequential, so requests never overlap) ----------
-async function loop(name: string, fn: () => Promise<void>, every: number): Promise<void> {
+async function loop(name: string, fn: () => Promise<void>, every: number, agent: Agent, idle: string): Promise<void> {
   while (!stopping) {
     const t0 = Date.now();
     try {
       await fn();
     } catch (err: any) {
       console.log(`[${name}] ${err?.message ?? err}`);
+      agent.op(`cycle failed: ${String(err?.message ?? err).slice(0, 60)}`, false);
     }
-    await sleep(Math.max(1_000, every - (Date.now() - t0)));
+    const delay = Math.max(1_000, every - (Date.now() - t0));
+    agent.wait(idle, Date.now() + delay);
+    await sleep(delay);
   }
 }
 
@@ -345,10 +398,11 @@ export async function startWatcher(): Promise<void> {
   console.log(`[watcher] positions every ${POS_EVERY_MS / 1000}s, liquidation fills for ${SYMBOLS.join(",")} every ${FILLS_EVERY_MS / 1000}s`);
   try {
     await Promise.all([
-      loop("pos", pollPositions, POS_EVERY_MS),
+      loop("pos", pollPositions, POS_EVERY_MS, agents.watcher, "Waiting for the next wallet poll"),
       (async () => {
+        agents.scanner.wait("Waiting for the next fills check", Date.now() + 5_000);
         await sleep(5_000); // offset the two loops a little
-        await loop("liq", pollFills, FILLS_EVERY_MS);
+        await loop("liq", pollFills, FILLS_EVERY_MS, agents.scanner, "Waiting for the next fills check");
       })(),
     ]);
   } finally {

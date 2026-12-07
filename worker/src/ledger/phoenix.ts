@@ -8,6 +8,8 @@ export class PhoenixClient {
   private last = 0;
   private chain: Promise<unknown> = Promise.resolve();
   requests = 0;
+  /** Called after every HTTP attempt (status, or "network error"), for the agents panel. */
+  onRequest: ((path: string, status: number | string, ms: number) => void) | null = null;
 
   constructor(
     readonly base: string,
@@ -29,13 +31,16 @@ export class PhoenixClient {
       this.last = Date.now();
       this.requests++;
       let res: Response;
+      const t0 = performance.now();
       try {
         res = await fetch(`${this.base}${path}`, { signal: AbortSignal.timeout(20_000) });
       } catch (err) {
+        this.onRequest?.(path, "network error", performance.now() - t0);
         if (attempt >= 2) throw err;
         await sleep(5_000);
         continue;
       }
+      this.onRequest?.(path, res.status, performance.now() - t0);
       if (res.status === 429) {
         if (attempt >= 4) throw new Error(`429 rate limited on ${path}`);
         console.warn(`[ledger] 429 on ${path.split("?")[0]} — backing off ${backoff / 1000}s`);
