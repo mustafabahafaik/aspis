@@ -7,6 +7,7 @@ import type { AspisPositionsResponse } from "@/types/aspis";
 import { fetchPositions, isPermanentError, sortByRisk } from "@/lib/api";
 import { MAX_DETAILED } from "@/lib/limits";
 import { isValidWallet, shortWallet } from "@/lib/format";
+import { ComputeTrace } from "./ComputeTrace";
 import { PositionCard } from "./PositionCard";
 import { PositionsSkeleton } from "./PositionsSkeleton";
 import { CheckIcon, CopyIcon, RefreshIcon } from "./icons";
@@ -137,6 +138,9 @@ function WalletPositions({ wallet }: { wallet: string }) {
       />
 
       <div className="mt-6 space-y-5">
+        {state.status !== "error" && (
+          <ComputeTrace wallet={wallet} data={state.status === "ready" ? { ...state.data, positions } : null} />
+        )}
         {state.status === "loading" && <PositionsSkeleton />}
 
         {state.status === "error" && (

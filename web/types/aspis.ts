@@ -44,6 +44,10 @@ export interface AspisPosition {
      * the full wall spans more than that; the chart uses it when the full wall is too coarse to read.
      */
     wallNear?: ShieldWall | null;
+    /** Visible levels on the side that protects the position (bids for a long, asks for a short). */
+    bookLevels?: number;
+    /** One-minute candles read to find the biggest burst. */
+    candles?: number;
   };
   exit: { slippagePct: number | null; slippageUsd: number | null };
   funding: { hourlyRatePct: number | null; usdPerDay: number | null };

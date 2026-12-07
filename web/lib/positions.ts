@@ -123,7 +123,16 @@ export async function buildPositions(wallet: string): Promise<AspisPositionsResp
           wall && Math.abs(wall.prices[wall.prices.length - 1] - wall.prices[0]) / wall.prices[0] > NEAR_WALL_PCT / 100
             ? shieldWall(book, r.side, r.liqPrice, burst, undefined, NEAR_WALL_PCT)
             : null;
-        sh = { ...s, biggestBurstUsd: burst, ratio, wall, ...(wallNear ? { wallNear } : {}) };
+        sh = {
+          ...s,
+          biggestBurstUsd: burst,
+          ratio,
+          wall,
+          ...(wallNear ? { wallNear } : {}),
+          // what was read, for the wallet page's "how this was computed" trace
+          bookLevels: (r.side === "long" ? book.bids : book.asks).length,
+          candles: candles.length,
+        };
         // last hour of closes for the card's sparkline (same candles, no extra request)
         spark = candles
           .slice(-60)

@@ -113,6 +113,35 @@ body {
   }
 }
 
+/* The wallet page's computation trace: each line fades in; the working line's ellipsis breathes. */
+@keyframes trace-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@keyframes trace-dots {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.trace-line {
+  animation: trace-in 260ms ease-out both;
+}
+
+.trace-dots {
+  animation: trace-dots 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trace-line,
+  .trace-dots {
+    animation: none;
+  }
+}
+
 /* Thin bar that fills until the next auto-refresh. */
 @keyframes refresh-countdown {
   from {
