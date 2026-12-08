@@ -50,7 +50,7 @@ Before you start:
    Railway creates a service and may start a first build right away. It's fine if that one fails; you configure it next.
 3. Click the new service (the box on the canvas) → **Settings** tab:
    1. **Source → Root Directory**: set to **`worker`**.
-   2. **Config-as-code → Railway Config File**: set to **`/worker/railway.json`** (full path from the repo root). This file sets the start command (`npm start`), the health check on `/health` and restart-on-failure.
+   2. **Config-as-code → Railway Config File**: set to **`/worker/railway.json`** (full path from the repo root). This file sets the start command (`npm start`), the health check on `/health`, restart-on-failure, and a watch path (`/worker/**`): pushes that don't touch `worker/` don't redeploy the worker, so its counters aren't reset.
    3. **Deploy → Start Command** should now show `npm start`. If it is empty, type `npm start`.
 4. Add a volume, so data survives redeploys:
    1. Right-click the service on the canvas (or press `Ctrl+K` / `⌘K` and type "volume") → **Attach Volume** (or **Create Volume** and select this service).
