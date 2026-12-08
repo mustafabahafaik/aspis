@@ -141,3 +141,37 @@ To carry newly recorded local events into a *fresh* volume, run `npm run ledger:
 - **`/ledger` says "temporarily unavailable"**: `LEDGER_SOURCE` is missing or wrong in Vercel, or you didn't redeploy after setting it. Open the `LEDGER_SOURCE` URL directly to check it.
 - **Bot buttons open localhost**: `PUBLIC_WEB_URL` isn't set on Railway. Set it and redeploy.
 - **`[main] bot disabled: Telegram rejected TELEGRAM_BOT_TOKEN (401)`**: the token is wrong. Fix the variable and redeploy.
+
+## Environment variable reference
+
+Web (`web/.env.local`, or Vercel):
+
+| Name | Purpose |
+|---|---|
+| `NEXT_PUBLIC_USE_MOCK` | `1` = serve mock positions instead of live Phoenix data (`0` in production) |
+| `LEDGER_SOURCE` | Where `/api/ledger` reads the ledger: the worker's `/ledger.json` or a local path |
+| `STATS_SOURCE` | The worker's `/stats.json` (landing usage line) |
+| `ACTIVITY_SOURCE` | The worker's `/activity.json` (Watch room) |
+| `AGENTS_SOURCE` | Optional: the worker's `/agents.json`, if it isn't on `ACTIVITY_SOURCE`'s origin |
+| `SOLANA_RPC_URL` | RPC for the reduce simulation (default: public mainnet) |
+| `PHOENIX_API_URL` | Phoenix REST base (default `https://perp-api.phoenix.trade`) |
+| `NEXT_PUBLIC_PHOENIX_WS` | Phoenix WebSocket for live candles and trades (default `wss://perp-api.phoenix.trade/v1/ws`) |
+| `NEXT_PUBLIC_SITE_URL` | Canonical site URL for metadata and Open Graph images |
+| `NEXT_PUBLIC_API_BASE` | Only if the API is served from another origin than the pages |
+
+Worker (`worker/.env`, or Railway):
+
+| Name | Purpose |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | Bot token from @BotFather |
+| `ADMIN_CHAT_ID` | Chat allowed to run `/simulate` |
+| `ASPIS_API_BASE` | The web app the bot reads numbers from (`/api/positions`) |
+| `PUBLIC_WEB_URL` | Base URL for "Open in Aspis" links in alerts |
+| `DATA_DIR` | Data root: watchlist, raw recordings, ledger, bot state (Railway: `/data`) |
+| `PORT` | HTTP port (default 8080) |
+| `BOT_DISABLED`, `WATCHER_DISABLED`, `LEDGER_DISABLED` | `1` switches that part off |
+| `SYMBOLS`, `POS_EVERY_MS`, `FILLS_EVERY_MS`, `LEDGER_EVERY_MS` | Scanner markets and loop intervals |
+| `PHOENIX_REST`, `PHOENIX_WS` | Phoenix endpoint overrides |
+| `LEDGER_ANCHOR`, `LEDGER_KEYPAIR`, `SOLANA_DEVNET_RPC` | Optional devnet memo anchoring of ledger batches (not enabled on the live deployment) |
+| `BOT_STATE_PATH`, `BOT_LEDGER_PATH` | Overrides for the bot's state and alert log files |
+| `BOOK_EVERY_MS`, `STATS_EVERY_MS` | Local recorder throttles |

@@ -2,15 +2,7 @@
 
 Running the worker, the Telegram bot and the ledger. For the overview see the [README](../README.md); for hosting see [DEPLOY.md](../DEPLOY.md).
 
-## Run the recorder
-
-```bash
-cd worker
-npm install
-npm run record
-```
-
-Raw Phoenix WebSocket messages are written to `data/raw/<UTC-date>/<channel>.ndjson` (git-ignored).
+Local development, the recorder and the probe are in [DEVELOPMENT.md](DEVELOPMENT.md); the engine math is in [METHODOLOGY.md](METHODOLOGY.md).
 
 ## Worker in one process (production)
 
@@ -23,6 +15,16 @@ BOT_DISABLED=1 npm start      # same without the bot (also WATCHER_DISABLED=1, L
 Every component reads its data from `DATA_DIR` (default: the repo's `data/`): `watchlist.txt`, `raw/`, `ledger/`, `bot/`. On an empty data directory, `npm start` seeds `watchlist.txt` and `ledger/ledger.json` from `worker/seed/`. If one component crashes, it is logged and restarted with back-off while the others keep running. The separate scripts (`npm run watch`, `npm run ledger`, `npm run bot`, `npm run record`) still work on their own.
 
 Deployment (Vercel + Railway): see [DEPLOY.md](../DEPLOY.md).
+
+HTTP endpoints of the worker:
+
+| Path | What it serves |
+|---|---|
+| `/health` | `ok`, uptime, last positions poll, last ledger run, `botRunning`, which loops are enabled |
+| `/ledger.json` | The public ledger (shortened wallets, no chat hashes or signatures), plus `counts`: confirmed liquidations and `liqPrintedNearby` |
+| `/stats.json` | Bot usage (chats, watched wallets, alerts sent, commands in 24 h) and `ledger`: the same two counts |
+| `/activity.json` | Watch room event log and live counters |
+| `/agents.json` | State of the four loops for the Watch room's Agents panel |
 
 ## Telegram bot
 
@@ -61,7 +63,7 @@ A public track record at `/ledger`: every alert, and what the market did next. N
 cd worker
 npm run ledger           # resolver loop, every 5 minutes (Ctrl+C to stop; safe to restart)
 npm run ledger -- --once # single pass
-npm run ledger:selftest  # offline checks: radar hysteresis, outcome math, liquidated/closed/open
+npm run ledger:selftest  # offline checks: radar hysteresis, outcome math, liquidated/closed/open, relabeling
 ```
 
 **Events** come from two sources:
@@ -74,9 +76,9 @@ npm run ledger:selftest  # offline checks: radar hysteresis, outcome math, liqui
 - price at +15 min and +1 h: Phoenix mark price, the close of the 1-minute candle ending at or just before the horizon (`GET /v1/candles/{symbol}?timeframe=1m&startTime=&endTime=`). If candles are missing, the recorder's own `market.ndjson` mark prices are used, and the event says so;
 - adverse move %, signed (long: price down = positive);
 - worst mark price in the window (1-minute mark lows for longs, highs for shorts) and the closest it came to the liquidation price recorded with the alert;
-- **liquidated within 1 h**: Phoenix's `/v1/users/{wallet}/liquidation-history` lists this market, subaccount and side, or the position vanished from the watcher's snapshots while a liquidation fill printed on that market. **Closed**: it vanished without a liquidation. **Still open**: still there about 1 h later. For wallets the watcher doesn't follow, open/closed comes from a live check right after the 1 h mark, or is marked unknown.
+- **liquidated**: confirmed only. Phoenix's `/v1/users/{wallet}/liquidation-history` lists this market, subaccount and side between the alert and the time the position disappeared (+5 min), or a liquidation fill names the trader (Phoenix's public fills feed currently doesn't). **Closed**: it vanished without a confirmed liquidation. If a liquidation fill printed on that market as it vanished, the event says so (`liqPrintedNearby`) but does not count it as a liquidation. **Still open**: still there about 1 h later. For wallets the watcher doesn't follow, open/closed comes from a live check right after the 1 h mark, or is marked unknown.
 
-Resolved outcomes are never recomputed. Phoenix requests are sequential, at least 2 s apart, with exponential back-off on 429. Output: `data/ledger/ledger.json`, written atomically.
+Resolved outcomes are not recomputed, with one exception: outcomes resolved under the earlier rule (vanished + any liquidation fill on the market = liquidated) were re-checked once against the rule above when the worker started on 8 Dec 2026. Changed entries carry `relabeled` with the date and the previous status. Liquidation history is cached per wallet for 60 s. Phoenix requests are sequential, at least 2 s apart, with exponential back-off on 429. Output: `data/ledger/ledger.json`, written atomically.
 
 **API**: `GET /api/ledger` serves it publicly. Wallets are shortened to `abcd…wxyz`; chat hashes and transaction signatures (which would reveal the full wallet) are dropped. The source is `LEDGER_SOURCE`: a path relative to `web/` (default `../data/ledger/ledger.json`) or an `https://` URL.
 
