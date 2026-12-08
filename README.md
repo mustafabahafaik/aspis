@@ -4,7 +4,7 @@ Know your shield. A read-only liquidation guardian for Phoenix perps on Solana: 
 
 [Live app](https://aspis-two.vercel.app) | [Public alert ledger](https://aspis-two.vercel.app/ledger) | [Telegram bot](https://t.me/aspis_guard_bot) | Demo video: DEMO_VIDEO_TBD
 
-![Position view: live chart, shield wall and a simulated alert](docs/screenshots/position-view.png)
+![Position view: live chart, shield wall and shield meter](docs/screenshots/position-view.png)
 
 ## Try it in 30 seconds
 
