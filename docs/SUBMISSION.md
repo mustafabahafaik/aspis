@@ -2,6 +2,11 @@
 
 Consistent with the [README](../README.md). Numbers are from the live endpoints (`/api/ledger`, the public copy of the worker's `/ledger.json`, and `/api/positions`) as of 8 Dec 2026, 12:02 UTC.
 
+## Videos
+
+- Pitch video: https://youtu.be/ReWQs5U7baE
+- Technical video: https://youtu.be/zAQ_H-zEXms
+
 ## Tagline (280 characters max)
 
 Aspis: know your shield. Paste any Solana wallet and see, in dollars, how much selling or buying on Phoenix's live order book stands between each perp position and liquidation. Live chart, Telegram alerts, mainnet-simulated reduce, public ledger of outcomes.

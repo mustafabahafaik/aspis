@@ -2,7 +2,7 @@
 
 Know your shield. A read-only liquidation guardian for Phoenix perps on Solana: paste any wallet and see, in dollars, how much selling (or buying) stands between each position and its liquidation price.
 
-[Live app](https://aspis-two.vercel.app) | [Public alert ledger](https://aspis-two.vercel.app/ledger) | [Telegram bot](https://t.me/aspis_guard_bot) | Demo video: DEMO_VIDEO_TBD
+[Live app](https://aspis-two.vercel.app) | [Public alert ledger](https://aspis-two.vercel.app/ledger) | [Telegram bot](https://t.me/aspis_guard_bot) | [Demo video](https://youtu.be/ReWQs5U7baE) | [Technical walkthrough](https://youtu.be/zAQ_H-zEXms)
 
 ![Position view: live chart, shield wall and shield meter](docs/screenshots/position-view.png)
 
