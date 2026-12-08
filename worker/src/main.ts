@@ -19,7 +19,7 @@ import { activitySince } from "./activity.js";
 import { type Agent, agents, agentsSnapshot } from "./agents.js";
 import { BotService, PermanentBotError } from "./bot/service.js";
 import { LEDGER, lastLedgerRunAt, startLedger, stopLedger } from "./ledger/index.js";
-import { publicLedger } from "./ledger/public.js";
+import { ledgerCounts, publicLedger } from "./ledger/public.js";
 import type { LedgerFile } from "./ledger/types.js";
 import { DATA_DIR, LEDGER_DIR, seedLedger, seedWatchlist, WATCHLIST } from "./paths.js";
 import { lastPositionsPollAt, liquidationsToday, startWatcher, stopWatcher, watcherState } from "./watcher.js";
@@ -132,7 +132,13 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/stats.json") {
     try {
       const u = bot.usage();
-      return json(200, { generatedAt: new Date().toISOString(), ...u }, { "cache-control": "public, max-age=60" });
+      let ledger: ReturnType<typeof ledgerCounts> | null = null;
+      try {
+        ledger = ledgerCounts((JSON.parse(await readFile(LEDGER, "utf8")) as LedgerFile).events ?? []);
+      } catch {
+        /* no ledger yet */
+      }
+      return json(200, { generatedAt: new Date().toISOString(), ...u, ledger }, { "cache-control": "public, max-age=60" });
     } catch (err) {
       console.error("[main] stats:", (err as Error).message);
       return json(500, { error: "stats_unavailable" }, { "cache-control": "no-store" });

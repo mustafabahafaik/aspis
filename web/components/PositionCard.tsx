@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { AspisPosition } from "@/types/aspis";
+import { bookEndsNote, lowerBoundMark } from "@/lib/engine";
 import { price, usdCompact, usdExact } from "@/lib/format";
 import { ReduceActions } from "./ReduceActions";
 import { slant, SlantLabel } from "./Slant";
@@ -111,18 +112,23 @@ export function PositionCard({
                   className="inline-block h-2.5 w-2.5 -translate-y-px rounded-[2px] bg-filigree align-middle"
                   aria-hidden="true"
                 />{" "}
-                Shield <span className="font-bold tabular-nums">{usdCompact(p.shield.usdToLiq)}</span>
+                Shield{" "}
+                <span className="font-bold tabular-nums">
+                  {lowerBoundMark(p.shield)}
+                  {usdCompact(p.shield.usdToLiq)}
+                </span>
                 {p.shield.ratio != null && (
                   <>
                     {" "}
                     ·{" "}
                     <span className="font-bold tabular-nums">
+                      {lowerBoundMark(p.shield)}
                       {p.shield.ratio >= 10 ? Math.round(p.shield.ratio) : p.shield.ratio.toFixed(1)}×
                     </span>{" "}
                     today&apos;s biggest one-minute {burst}
                   </>
                 )}
-                {p.shield.bookExhausted && <span className="text-muted"> (the visible book ends first)</span>}
+                {bookEndsNote(p) && <span className="mt-1 block text-[13px] text-muted">{bookEndsNote(p)}</span>}
               </>
             ) : (
               <span className="text-muted">No visible {p.side === "long" ? "bids" : "asks"} on Phoenix right now.</span>

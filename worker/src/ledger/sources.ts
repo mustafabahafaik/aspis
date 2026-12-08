@@ -75,7 +75,7 @@ export async function readPositionRows(rawDir: string): Promise<PosRow[]> {
   return rows.sort((a, b) => a.rt - b.rt);
 }
 
-// ---------- recorded liquidation fills (no trader identity) ----------
+// ---------- recorded liquidation fills ----------
 
 export interface LiqFill {
   ts: number;
@@ -83,6 +83,8 @@ export interface LiqFill {
   price: number | null;
   qty: number | null;
   signature: string | null;
+  /** The liquidated trader's wallet, if the fill names one. Phoenix's public fills feed currently doesn't. */
+  trader: string | null;
 }
 
 export async function readLiquidationFills(rawDir: string): Promise<LiqFill[]> {
@@ -101,6 +103,7 @@ export async function readLiquidationFills(rawDir: string): Promise<LiqFill[]> {
           price: num(f.price),
           qty: num(f.baseQty),
           signature: f.transactionSignature ?? null,
+          trader: typeof f.trader === "string" ? f.trader : typeof f.traderAuthority === "string" ? f.traderAuthority : null,
         });
       } catch {
         /* skip */

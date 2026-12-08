@@ -60,12 +60,23 @@ export function fundingText(usdPerDay: number | null): string {
 
 const sideWord = (side: "long" | "short") => side;
 
+/** The visible book ends before the liquidation price: shield and ratio are lower bounds. */
+const lowerBound = (p: AspisPosition) => p.shield.shieldIsLowerBound ?? p.shield.bookExhausted;
+const ge = (p: AspisPosition) => (lowerBound(p) ? "≥ " : "");
+const pctShort = (n: number) => `${n >= 10 ? Math.round(n) : n.toFixed(1)}%`;
+
+/** "Visible book ends 2.0% away; liquidation is 47% away." when the shield is a lower bound. */
+export function bookEndsNote(p: AspisPosition): string | null {
+  if (!lowerBound(p) || p.shield.bookCoversPct == null || p.distanceToLiqPct == null) return null;
+  return `Visible book ends ${pctShort(p.shield.bookCoversPct)} away; liquidation is ${pctShort(p.distanceToLiqPct)} away.`;
+}
+
 function shieldLine(p: AspisPosition): string {
   const s = p.shield;
   if (p.liqPrice === null) return "shield: out of reach";
   if (s.usdToLiq === null && s.biggestBurstUsd === null) return "shield: not computed";
-  const ratio = s.ratio !== null ? ` (${s.ratio.toFixed(1)}×)` : "";
-  return `shield ${usd(s.usdToLiq)} vs burst ${usd(s.biggestBurstUsd)}${ratio}`;
+  const ratio = s.ratio !== null ? ` (${ge(p)}${s.ratio.toFixed(1)}×)` : "";
+  return `shield ${s.usdToLiq !== null ? ge(p) : ""}${usd(s.usdToLiq)} vs burst ${usd(s.biggestBurstUsd)}${ratio}`;
 }
 
 /** One compact block per position, riskiest first. */
@@ -145,8 +156,10 @@ export function alertText(ev: AlertEvent, opts: { simulated?: boolean } = {}): s
   lines.push(`At stake: ${stake.join(", ")}.`);
   if (p.liqPrice !== null && p.shield.usdToLiq !== null) {
     const vs =
-      p.shield.ratio !== null ? ` — ${p.shield.ratio.toFixed(1)}× today's biggest 1-min ${burst} burst` : "";
-    lines.push(`Shield: ${usd(p.shield.usdToLiq)} of ${flow} on Phoenix would reach ${price(p.liqPrice)}${vs}.`);
+      p.shield.ratio !== null ? ` — ${ge(p)}${p.shield.ratio.toFixed(1)}× today's biggest 1-min ${burst} burst` : "";
+    lines.push(`Shield: ${ge(p)}${usd(p.shield.usdToLiq)} of ${flow} on Phoenix would reach ${price(p.liqPrice)}${vs}.`);
+    const note = bookEndsNote(p);
+    if (note) lines.push(note);
   }
 
   // one action

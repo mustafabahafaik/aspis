@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AspisPosition, AspisPositionsResponse, Light } from "@/types/aspis";
 import { fetchPositions, isPermanentError, sortByRisk, streamPositions } from "@/lib/api";
-import { MAX_DETAILED } from "@/lib/limits";
+import { MAX_DETAILED, byClosestToLiq } from "@/lib/limits";
 import { isValidWallet, shortWallet, usdExact } from "@/lib/format";
 import { AgentsList } from "./live/AgentsOnline";
 import { StatusShape, VERDICT } from "./Status";
@@ -136,12 +136,12 @@ function WalletPositions({ wallet }: { wallet: string }) {
 
   const positions = useMemo(() => (state.status === "ready" ? sortByRisk(state.data.positions) : []), [state]);
 
-  // Positions the API book-walks: the MAX_DETAILED largest by notional.
-  const largestIds = useMemo(
+  // Positions the API book-walks: the MAX_DETAILED closest to liquidation.
+  const detailedIds = useMemo(
     () =>
       new Set(
         [...positions]
-          .sort((a, b) => b.notionalUsd - a.notionalUsd)
+          .sort(byClosestToLiq)
           .slice(0, MAX_DETAILED)
           .map((p) => p.id),
       ),
@@ -189,7 +189,7 @@ function WalletPositions({ wallet }: { wallet: string }) {
           <h1 className="font-display text-[40px] italic leading-tight text-petal lg:text-[44px]">{title}</h1>
           {state.status === "ready" && capped && (
             <p className="mt-1 text-[14px] text-muted">
-              The shield is computed for the {MAX_DETAILED} largest positions.
+              The shield is computed for the {MAX_DETAILED} positions closest to liquidation.
             </p>
           )}
           {filter && (
@@ -259,7 +259,7 @@ function WalletPositions({ wallet }: { wallet: string }) {
                 <>
                   {capped && (
                     <p className="text-[13px] text-muted md:hidden">
-                      The shield is computed for the {MAX_DETAILED} largest positions.
+                      The shield is computed for the {MAX_DETAILED} positions closest to liquidation.
                     </p>
                   )}
                   {/* phones: one column as before; wider: a grid, Danger cards two columns wide when there is room */}
@@ -277,8 +277,8 @@ function WalletPositions({ wallet }: { wallet: string }) {
                           p={p}
                           wallet={wallet}
                           shieldMissingReason={
-                            capped && !largestIds.has(p.id)
-                              ? `Aspis computes it for the ${MAX_DETAILED} largest positions.`
+                            capped && !detailedIds.has(p.id)
+                              ? `Aspis computes it for the ${MAX_DETAILED} positions closest to liquidation.`
                               : undefined
                           }
                         />

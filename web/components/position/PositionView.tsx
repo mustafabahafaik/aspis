@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { AspisPosition } from "@/types/aspis";
 import { fetchPositions, streamPositions } from "@/lib/api";
 import { isValidWallet, price, shortWallet, usdCompact, usdExact } from "@/lib/format";
+import { bookEndsNote, lowerBoundMark } from "@/lib/engine";
 import {
   distanceStep,
   fundingFlipped,
@@ -155,7 +156,7 @@ function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId
         title: `${pos.symbol} ${pos.side} is ${d.toFixed(1)}% from liquidation`,
         detail:
           pos.shield.usdToLiq != null
-            ? `Crossed ${level}%. About ${usdCompact(pos.shield.usdToLiq)} of ${flowWord} stands between the price and ${price(pos.liqPrice)}.`
+            ? `Crossed ${level}%. ${pos.shield.shieldIsLowerBound ? "At least" : "About"} ${usdCompact(pos.shield.usdToLiq)} of ${flowWord} stands between the price and ${price(pos.liqPrice)}.`
             : `Crossed ${level}%. Liquidation is at ${price(pos.liqPrice)}.`,
         action: "reduce",
       });
@@ -199,7 +200,7 @@ function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId
                   severity: severityFor(pos.light),
                   title: `${VERDICT[prevLight.current].word} → ${VERDICT[pos.light].word}`,
                   detail: `${pos.symbol} ${pos.side}: ${verdict(pos).rest.slice(3)}${
-                    pos.shield.usdToLiq != null ? `; shield ${usdCompact(pos.shield.usdToLiq)}` : ""
+                    pos.shield.usdToLiq != null ? `; shield ${lowerBoundMark(pos.shield)}${usdCompact(pos.shield.usdToLiq)}` : ""
                   }.`,
                   action: pos.light === "red" ? "reduce" : "view",
                 });
@@ -369,7 +370,7 @@ function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId
             title: `${word} wave: ${usdCompact(usd)} in 60 s`,
             detail:
               share !== null
-                ? `That's ${Math.round(share * 100)}% of your ${usdCompact(shield)} shield${
+                ? `That's ${pos.shield.shieldIsLowerBound ? "at most " : ""}${Math.round(share * 100)}% of your ${lowerBoundMark(pos.shield)}${usdCompact(shield)} shield${
                     pos.shield.biggestBurstUsd ? ` and ${(usd / pos.shield.biggestBurstUsd).toFixed(1)}× today's biggest one-minute ${word.toLowerCase()}` : ""
                   }.`
                 : `${(usd / (pos.shield.biggestBurstUsd ?? usd)).toFixed(1)}× today's biggest one-minute ${word.toLowerCase()}.`,
@@ -552,7 +553,14 @@ function LivePosition({ wallet, positionId, demo }: { wallet: string; positionId
             {p.liqPrice != null && <p className="mt-1.5 text-[14px] text-muted">Liquidation at {price(p.liqPrice)}</p>}
 
             <div className="mt-5">
-              <ShieldMeter shieldUsd={p.shield.usdToLiq} flowUsd={flow.usd} side={p.side} simulated={flow.sim} />
+              <ShieldMeter
+                shieldUsd={p.shield.usdToLiq}
+                flowUsd={flow.usd}
+                side={p.side}
+                simulated={flow.sim}
+                lowerBound={p.shield.shieldIsLowerBound}
+                note={bookEndsNote(p)}
+              />
             </div>
 
             <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-line pt-4 text-[13px] leading-snug">

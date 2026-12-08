@@ -24,7 +24,7 @@ import {
   resolveTraderState,
 } from "@/lib/phoenix";
 
-import { MAX_DETAILED } from "@/lib/limits"; // book-walk only the largest positions (Phoenix rate-limits bursts)
+import { MAX_DETAILED, byClosestToLiq } from "@/lib/limits"; // book-walk only the positions closest to liquidation (Phoenix rate-limits bursts)
 
 /** Span of the fine "near" wall, percent from mid. */
 const NEAR_WALL_PCT = 3;
@@ -169,8 +169,8 @@ export async function buildPositions(wallet: string, onStep?: StepSink): Promise
     }
   }
 
-  // 2) book-walk the largest positions
-  const order = [...rows].sort((a, b) => b.notionalUsd - a.notionalUsd);
+  // 2) book-walk the positions closest to liquidation
+  const order = [...rows].sort(byClosestToLiq);
   order.slice(0, MAX_DETAILED).forEach((r) => (r.detailed = true));
   const detailedCount = Math.min(rows.length, MAX_DETAILED);
   const skipped = rows.length - detailedCount;
@@ -184,11 +184,11 @@ export async function buildPositions(wallet: string, onStep?: StepSink): Promise
     status: "ok",
   });
   if (skipped > 0) {
-    warnings.push(`Shield and exit cost computed for the ${MAX_DETAILED} largest of ${rows.length} positions.`);
+    warnings.push(`Shield and exit cost computed for the ${MAX_DETAILED} positions closest to liquidation, of ${rows.length}.`);
     emit({
       id: "skip",
-      label: `Skipping the book walk for ${plural(skipped, "smaller position")}`,
-      result: `Aspis walks the ${MAX_DETAILED} largest (Phoenix rate-limits bursts)`,
+      label: `Skipping the book walk for ${plural(skipped, "position further from liquidation")}`,
+      result: `Aspis walks the ${MAX_DETAILED} closest to liquidation (Phoenix rate-limits bursts)`,
       ms: 0,
       status: "skip",
     });
@@ -196,7 +196,7 @@ export async function buildPositions(wallet: string, onStep?: StepSink): Promise
 
   const out: AspisPosition[] = [];
   for (const r of rows) {
-    let sh: AspisPosition["shield"] = { usdToLiq: null, bookExhausted: false, bookCoversPct: null, biggestBurstUsd: null, ratio: null, wall: null };
+    let sh: AspisPosition["shield"] = { usdToLiq: null, bookExhausted: false, bookCoversPct: null, shieldIsLowerBound: false, biggestBurstUsd: null, ratio: null, wall: null };
     let ex: AspisPosition["exit"] = { slippagePct: null, slippageUsd: null };
     let spark: number[] | undefined;
     if (r.detailed) {

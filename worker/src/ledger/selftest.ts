@@ -3,7 +3,7 @@
  * Run: npx tsx src/ledger/selftest.ts
  */
 import { join, resolve } from "node:path";
-import { candleSeries, horizonOutcome, statusOutcome, H15, H1 } from "./resolve.js";
+import { candleSeries, horizonOutcome, relabelStatus, statusOutcome, H15, H1 } from "./resolve.js";
 import { radarEvents, readLiquidationFills, readPositionRows, type PosRow } from "./sources.js";
 import type { LedgerEvent } from "./types.js";
 
@@ -50,8 +50,17 @@ const at = (hhmm: string) => new Date(`2026-12-05T${hhmm}:00Z`).toISOString();
 const now = Date.now();
 const s1 = statusOutcome(ev({ wallet: hcte, symbol: "BTC", side: "long", subaccount: 1, ts: at("21:30") }), { rows, fills, history: [], liveOpen: null, now });
 check("HCTe BTC long (vanished after 21:58, no liq) → closed", s1?.status === "closed", s1?.evidence);
-const s2 = statusOutcome(ev({ wallet: hcte, symbol: "BTC", side: "long", subaccount: 1, ts: at("21:30") }), { rows, fills: [...fills, { ts: Date.parse(at("21:59")), symbol: "BTC", price: 1, qty: 1, signature: "x" }], history: [], liveOpen: null, now });
-check("same, with a BTC liquidation fill in the gap → liquidated (vanished+market-fill)", s2?.status === "liquidated" && s2.liquidation?.evidence === "vanished+market-fill");
+const gapFill = { ts: Date.parse(at("21:59")), symbol: "BTC", price: 1, qty: 1, signature: "x", trader: null };
+const s2 = statusOutcome(ev({ wallet: hcte, symbol: "BTC", side: "long", subaccount: 1, ts: at("21:30") }), { rows, fills: [...fills, gapFill], history: [], liveOpen: null, now });
+check("same, with an anonymous BTC liquidation fill in the gap → closed + liqPrintedNearby", s2?.status === "closed" && s2.liqPrintedNearby?.at === at("21:59"), s2?.evidence);
+const s2b = statusOutcome(ev({ wallet: hcte, symbol: "BTC", side: "long", subaccount: 1, ts: at("21:30") }), { rows, fills: [...fills, { ...gapFill, trader: hcte }], history: [], liveOpen: null, now });
+check("a fill that names the trader → liquidated (fill-trader)", s2b?.status === "liquidated" && s2b.liquidation?.evidence === "fill-trader");
+const oldLiq = ev({ wallet: hcte, symbol: "SOL", side: "long", subaccount: 1, ts: at("22:35") });
+oldLiq.outcome.status = { status: "liquidated", liquidatedWithin1h: true, closedWithin1h: false, liquidation: { at: at("22:59"), price: 56.07, size: -1.49, positionClosed: true, signature: "s", evidence: "vanished+market-fill" }, evidence: "old", resolvedAt: at("23:40") };
+const r1 = relabelStatus(oldLiq, [], fills, now);
+check("relabel: old vanished+market-fill, empty history → closed + liqPrintedNearby", r1?.status === "closed" && r1.liqPrintedNearby?.price === 56.07 && r1.relabeled?.from === "liquidated", r1?.evidence);
+const r2 = relabelStatus(oldLiq, [{ timestamp: Date.parse(at("22:58")) / 1000, symbol: "SOL", subaccountIndex: 1, side: "LONG", size: "1.49", price: "56.1", positionClosed: true, signature: "s" }], fills, now);
+check("relabel: history lists it → stays liquidated (liquidation-history)", r2?.status === "liquidated" && r2.liquidation?.evidence === "liquidation-history");
 const s3 = statusOutcome(ev({ wallet: hcte, symbol: "BTC", side: "long", subaccount: 1, ts: at("21:30") }), { rows, fills, history: [{ timestamp: Date.parse(at("21:45")) / 1000, symbol: "BTC", subaccountIndex: 1, side: "LONG", size: "0.1", price: "44000", positionClosed: false, signature: "sig" }], liveOpen: null, now });
 check("liquidation-history match wins", s3?.status === "liquidated" && s3.liquidation?.evidence === "liquidation-history");
 const a73 = rows.find((x) => x.wallet.startsWith("73aU"))!.wallet;

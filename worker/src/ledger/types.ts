@@ -30,15 +30,26 @@ export interface StatusOutcome {
   status: PositionStatus;
   liquidatedWithin1h: boolean;
   closedWithin1h: boolean;
-  /** Set when liquidated: Phoenix's own record, or a vanished position plus a liquidation fill on that market. */
+  /**
+   * Set when liquidated. Only confirmed liquidations: Phoenix's liquidation history for the wallet
+   * ("liquidation-history") or a liquidation fill that names the trader ("fill-trader").
+   * "vanished+market-fill" is the old, unconfirmed rule; entries with it are relabeled at startup.
+   */
   liquidation: {
     at: string;
     price: number | null;
     size: number | null;
     positionClosed: boolean | null;
     signature: string | null;
-    evidence: "liquidation-history" | "vanished+market-fill";
+    evidence: "liquidation-history" | "fill-trader" | "vanished+market-fill";
   } | null;
+  /**
+   * Closed positions only: a liquidation fill printed on the same market while the position vanished,
+   * but neither Phoenix's liquidation history nor the fill names this trader.
+   */
+  liqPrintedNearby?: { at: string; price: number | null } | null;
+  /** Set when an outcome resolved under an older rule was relabeled: when, and what it said before. */
+  relabeled?: { at: string; from: PositionStatus } | null;
   /** How the status was established, in plain words. */
   evidence: string;
   resolvedAt: string;

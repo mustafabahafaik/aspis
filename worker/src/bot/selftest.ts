@@ -64,7 +64,7 @@ function mkPos(o: Partial<AspisPosition> & { d?: number | null; f?: number | nul
     riskState: "healthy",
     riskTier: "safe",
     light: "amber",
-    shield: { usdToLiq: 2_570_000, bookExhausted: true, bookCoversPct: 2.5, biggestBurstUsd: 766_000, ratio: 3.4 },
+    shield: { usdToLiq: 2_570_000, bookExhausted: true, bookCoversPct: 2.5, shieldIsLowerBound: true, biggestBurstUsd: 766_000, ratio: 3.4 },
     exit: { slippagePct: 0.03, slippageUsd: 1.2 },
     funding: { hourlyRatePct: 0.0012, usdPerDay: o.f === undefined ? -1.36 : o.f },
     explanation: "",

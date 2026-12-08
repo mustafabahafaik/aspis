@@ -25,8 +25,11 @@ export interface StatusOutcome {
     price: number | null;
     size: number | null;
     positionClosed: boolean | null;
-    evidence: "liquidation-history" | "vanished+market-fill";
+    /** Confirmed only: Phoenix's liquidation history for the wallet, or a fill that names the trader. */
+    evidence: "liquidation-history" | "fill-trader";
   } | null;
+  /** Closed, but a liquidation fill printed on that market as it vanished; nothing ties it to this wallet. */
+  liqPrintedNearby: { at: string; price: number | null } | null;
   evidence: string;
 }
 
@@ -61,8 +64,12 @@ export interface LedgerStats {
   byLight: Record<Light, number>;
   /** Red events whose +1 h price is known: how many were further toward liquidation at +1 h. */
   redMovedTowardLiq: Rate;
-  /** Red events whose 1 h status is known (unknown excluded): how many were liquidated within 1 h. */
+  /** Red events whose 1 h status is known (unknown excluded): how many were liquidated within 1 h (confirmed only). */
   redLiquidated: Rate;
+  /** Confirmed liquidations among all events. */
+  liquidationsConfirmed: number;
+  /** Closed positions where an unattributed liquidation printed on the market nearby (not counted as liquidations). */
+  liqPrintedNearby: number;
 }
 
 export interface PublicLedger {
@@ -103,10 +110,26 @@ function horizon(v: unknown): HorizonOutcome | null {
 
 const STATUSES: PositionStatus[] = ["liquidated", "closed", "open", "unknown"];
 
+function nearby(v: unknown): StatusOutcome["liqPrintedNearby"] {
+  const n = obj(v);
+  return n && str(n.at) ? { at: str(n.at)!, price: num(n.price) } : null;
+}
+
 function status(v: unknown): StatusOutcome | null {
   const s = obj(v);
   if (!s || !STATUSES.includes(s.status as PositionStatus)) return null;
   const l = obj(s.liquidation);
+  // an outcome from the old rule (vanished + any liquidation fill on the market) is not a confirmed liquidation
+  if (l && l.evidence === "vanished+market-fill") {
+    return {
+      status: "closed",
+      liquidatedWithin1h: false,
+      closedWithin1h: true,
+      liquidation: null,
+      liqPrintedNearby: { at: str(l.at) ?? "", price: num(l.price) },
+      evidence: str(s.evidence) ?? "",
+    };
+  }
   return {
     status: s.status as PositionStatus,
     liquidatedWithin1h: s.liquidatedWithin1h === true,
@@ -118,9 +141,10 @@ function status(v: unknown): StatusOutcome | null {
           price: num(l.price),
           size: num(l.size),
           positionClosed: typeof l.positionClosed === "boolean" ? l.positionClosed : null,
-          evidence: l.evidence === "vanished+market-fill" ? "vanished+market-fill" : "liquidation-history",
+          evidence: l.evidence === "fill-trader" ? "fill-trader" : "liquidation-history",
         }
       : null,
+    liqPrintedNearby: nearby(s.liqPrintedNearby),
     // evidence strings never contain wallets (they name times and markets only)
     evidence: str(s.evidence) ?? "",
   };
@@ -178,6 +202,8 @@ export function computeStats(events: PublicLedgerEvent[]): LedgerStats {
     },
     redMovedTowardLiq: { n: withH1.length, hits: withH1.filter((e) => e.outcome.h1!.adverseMovePct > 0).length },
     redLiquidated: { n: withStatus.length, hits: withStatus.filter((e) => e.outcome.status!.liquidatedWithin1h).length },
+    liquidationsConfirmed: events.filter((e) => e.outcome.status?.status === "liquidated").length,
+    liqPrintedNearby: events.filter((e) => e.outcome.status?.liqPrintedNearby).length,
   };
 }
 

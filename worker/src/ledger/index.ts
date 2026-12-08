@@ -27,7 +27,9 @@ import {
   type PriceSeries,
   candleSeries,
   horizonOutcome,
+  needsRelabel,
   recordedSeries,
+  relabelStatus,
   statusOutcome,
   trackedRows,
 } from "./resolve.js";
@@ -46,7 +48,8 @@ const METHOD = [
   "Prices are Phoenix mark prices from 1-minute candles (close of the candle ending at or just before the horizon); if candles are unavailable, the recorder's own market feed is used.",
   "Adverse move = price change against the position since the alert, in % (long: price down is positive).",
   "Worst price / closest distance = most adverse 1-minute mark low (long) or high (short) between the alert and the horizon, measured against the liquidation price recorded with the alert.",
-  "Liquidated = Phoenix's liquidation history lists this market/subaccount/side within 1 h, or the position vanished from the watcher's snapshots while a liquidation fill printed on that market. Closed = vanished without a liquidation. Still open = still present ~1 h later.",
+  "Liquidated = confirmed only: Phoenix's liquidation history for the wallet lists this market/subaccount/side between the alert and the time the position disappeared (+5 min), or a liquidation fill names the trader. Closed = vanished without a confirmed liquidation; if a liquidation fill printed on that market at the time, it is noted (liqPrintedNearby) but not counted. Still open = still present ~1 h later.",
+  "Outcomes resolved under the earlier rule (vanished + any liquidation fill on the market = liquidated) were re-checked against this rule once; changed entries carry 'relabeled'.",
 ];
 
 const client = new PhoenixClient(REST, 2_000);
@@ -135,6 +138,32 @@ const STATUS_WORDS: Record<string, string> = {
 };
 const moveWords = (pct: number) => `${Math.abs(pct).toFixed(2)}% ${pct >= 0 ? "adverse" : "favourable"}`;
 
+/** Set once the startup relabel has run to completion (it retries next cycle if a history fetch failed). */
+let relabelDone = false;
+
+/** Re-applies the confirmed-liquidation rule to outcomes resolved under the old rule. Returns whether all were checked. */
+async function relabelOldLiquidations(stored: Map<string, LedgerEvent>, fills: Awaited<ReturnType<typeof readLiquidationFills>>): Promise<boolean> {
+  const todo = [...stored.values()].filter(needsRelabel);
+  let complete = true;
+  for (const ev of todo) {
+    agent.step(`Re-checking liquidation · ${shortWallet(ev.wallet)} ${ev.symbol}`);
+    let history;
+    try {
+      history = await liquidationHistory(client, ev.wallet, Date.parse(ev.ts) - 20 * MIN);
+    } catch (err) {
+      console.warn(`[ledger] relabel: liquidation history ${ev.wallet.slice(0, 4)}…: ${(err as Error).message}`);
+      complete = false;
+      continue;
+    }
+    const st = relabelStatus(ev, history, fills, Date.now());
+    if (!st) continue;
+    ev.outcome.status = st;
+    console.log(`[ledger] relabeled ${ev.id} ${ev.symbol} ${ev.side}: liquidated → ${st.status}${st.liqPrintedNearby ? " (liquidation printed nearby)" : ""}`);
+  }
+  if (todo.length) save(stored);
+  return complete;
+}
+
 export async function runLedgerCycle(): Promise<void> {
   const t0 = Date.now();
   agent.begin("Reading recorded positions, fills and alerts");
@@ -145,6 +174,7 @@ export async function runLedgerCycle(): Promise<void> {
   const radar = radarEvents(rows);
   const added = merge(stored, [...tg, ...radar]);
   if (added) save(stored); // new events show up as pending right away
+  if (!relabelDone) relabelDone = await relabelOldLiquidations(stored, fills);
 
   const now = Date.now();
   const work = [...stored.values()].map((ev) => ({ ev, d: due(ev, now) })).filter((w) => w.d.m15 || w.d.h1 || w.d.status);

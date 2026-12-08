@@ -37,6 +37,8 @@ export function publicEvent(e: LedgerEvent) {
           positionClosed: s.liquidation.positionClosed,
           evidence: s.liquidation.evidence,
         },
+        liqPrintedNearby: s.liqPrintedNearby ? { at: s.liqPrintedNearby.at, price: s.liqPrintedNearby.price } : null,
+        relabeled: s.relabeled ? { at: s.relabeled.at, from: s.relabeled.from } : null,
         evidence: s.evidence,
         resolvedAt: s.resolvedAt,
       },
@@ -45,6 +47,15 @@ export function publicEvent(e: LedgerEvent) {
   };
 }
 
+/** Confirmed liquidations, and closed positions where an unattributed liquidation printed nearby. */
+export function ledgerCounts(events: LedgerEvent[]) {
+  return {
+    liquidationsConfirmed: events.filter((e) => e.outcome.status?.status === "liquidated").length,
+    liqPrintedNearby: events.filter((e) => e.outcome.status?.liqPrintedNearby).length,
+  };
+}
+
 export function publicLedger(f: LedgerFile) {
-  return { version: f.version, generatedAt: f.generatedAt, method: f.method, events: (f.events ?? []).map(publicEvent) };
+  const events = f.events ?? [];
+  return { version: f.version, generatedAt: f.generatedAt, method: f.method, counts: ledgerCounts(events), events: events.map(publicEvent) };
 }

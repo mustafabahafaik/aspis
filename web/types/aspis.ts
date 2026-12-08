@@ -35,6 +35,8 @@ export interface AspisPosition {
     usdToLiq: number | null;
     bookExhausted: boolean;
     bookCoversPct: number | null;
+    /** True when the visible book ends before the liquidation price: usdToLiq and ratio are lower bounds (shown as "≥"). */
+    shieldIsLowerBound: boolean;
     biggestBurstUsd: number | null;
     ratio: number | null;
     /** The order book between mid and liquidation, bucketed for the Shield wall chart. Null when not computed. */

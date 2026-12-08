@@ -37,6 +37,8 @@ export interface ShieldResult {
   usdToLiq: number | null;
   bookExhausted: boolean;
   bookCoversPct: number | null;
+  /** True when the visible book ends before the liquidation price: usdToLiq (and the ratio) are lower bounds. */
+  shieldIsLowerBound: boolean;
 }
 
 /**
@@ -70,13 +72,13 @@ export function denseReachPct(levels: Level[], mid: number, share = 0.99): numbe
 export function shield(book: Book, side: "long" | "short", liq: number | null): ShieldResult {
   const levels = side === "long" ? book.bids : book.asks;
   const mid = book.mid;
-  if (!mid || levels.length === 0) return { usdToLiq: null, bookExhausted: false, bookCoversPct: null };
+  if (!mid || levels.length === 0) return { usdToLiq: null, bookExhausted: false, bookCoversPct: null, shieldIsLowerBound: false };
   const bookCoversPct = denseReachPct(levels, mid);
-  if (liq === null) return { usdToLiq: null, bookExhausted: false, bookCoversPct };
+  if (liq === null) return { usdToLiq: null, bookExhausted: false, bookCoversPct, shieldIsLowerBound: false };
 
   // already through the liquidation price (shouldn't happen for a live position)
   if ((side === "long" && liq >= mid) || (side === "short" && liq <= mid)) {
-    return { usdToLiq: 0, bookExhausted: false, bookCoversPct };
+    return { usdToLiq: 0, bookExhausted: false, bookCoversPct, shieldIsLowerBound: false };
   }
   let usd = 0;
   for (const [p, q] of levels) {
@@ -87,7 +89,7 @@ export function shield(book: Book, side: "long" | "short", liq: number | null): 
   // liquidation price lies past the dense part of the book
   const liqDistPct = (Math.abs(mid - liq) / mid) * 100;
   const bookExhausted = bookCoversPct !== null && liqDistPct > bookCoversPct;
-  return { usdToLiq: Math.round(usd), bookExhausted, bookCoversPct };
+  return { usdToLiq: Math.round(usd), bookExhausted, bookCoversPct, shieldIsLowerBound: bookExhausted };
 }
 
 const WALL_BUCKETS = 32;
@@ -229,6 +231,17 @@ export function trafficLight(p: {
   return "green";
 }
 
+/** "≥ " when the shield is a lower bound, for "≥ $846K" and "≥ 7.2×". */
+export const lowerBoundMark = (s: Pick<AspisPosition["shield"], "shieldIsLowerBound">) => (s.shieldIsLowerBound ? "≥ " : "");
+
+const pctShort = (n: number) => `${n >= 10 ? Math.round(n) : n.toFixed(1)}%`;
+
+/** "Visible book ends 2.0% away; liquidation is 47% away." when the shield is a lower bound, else null. */
+export function bookEndsNote(p: Pick<AspisPosition, "distanceToLiqPct" | "shield">): string | null {
+  if (!p.shield.shieldIsLowerBound || p.shield.bookCoversPct == null || p.distanceToLiqPct == null) return null;
+  return `Visible book ends ${pctShort(p.shield.bookCoversPct)} away; liquidation is ${pctShort(p.distanceToLiqPct)} away.`;
+}
+
 const money = (n: number) =>
   Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : Math.abs(n) >= 1e3 ? `$${(n / 1e3).toFixed(0)}K` : `$${n.toFixed(0)}`;
 
@@ -245,7 +258,9 @@ export function explain(p: Pick<AspisPosition, "symbol" | "side" | "liqPrice" | 
   const times =
     p.shield.ratio === null
       ? ""
-      : p.shield.ratio >= 1.5
+      : p.shield.shieldIsLowerBound && p.shield.ratio >= 1
+        ? ` — at least ${p.shield.ratio >= 10 ? Math.round(p.shield.ratio) : p.shield.ratio.toFixed(1)}× today's biggest one-minute ${burst} burst`
+        : p.shield.ratio >= 1.5
         ? ` — roughly ${Math.round(p.shield.ratio)}× today's biggest one-minute ${burst} burst`
         : p.shield.ratio >= 1
           ? ` — about the size of today's biggest one-minute ${burst} burst`
@@ -254,7 +269,7 @@ export function explain(p: Pick<AspisPosition, "symbol" | "side" | "liqPrice" | 
     const reach = p.shield.bookCoversPct !== null ? ` about ${p.shield.bookCoversPct.toFixed(1)}% away` : "";
     return pct >= 10
       ? `${head}, further than Phoenix's visible order book reaches (it thins out${reach}).`
-      : `${head}. Phoenix's visible order book thins out${reach}, so about ${money(p.shield.usdToLiq)} of ${flow} could gap the price there${times}.`;
+      : `${head}. Phoenix's visible order book thins out${reach}; at least ${money(p.shield.usdToLiq)} of ${flow} stands in the way${times}.`;
   }
   if (p.shield.usdToLiq !== null) {
     return `${head}; about ${money(p.shield.usdToLiq)} of ${flow} on Phoenix would get it there${times}.`;

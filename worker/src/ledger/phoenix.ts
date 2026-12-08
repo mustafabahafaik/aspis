@@ -103,12 +103,25 @@ export interface LiquidationRecord {
   role?: string;
 }
 
-/** The wallet's liquidations newer than `since` (ms), newest first. Follows cursors while needed. */
+/** Liquidation history is cached per wallet this long (on top of the client's 429 back-off). */
+const HISTORY_TTL_MS = 60_000;
+const historyCache = new Map<string, { at: number; since: number; data: LiquidationRecord[] }>();
+
+/** The wallet's liquidations newer than `since` (ms), newest first. Cached per wallet for 60 s. */
 export async function liquidationHistory(
   client: PhoenixClient,
   wallet: string,
   since: number,
 ): Promise<LiquidationRecord[]> {
+  const hit = historyCache.get(wallet);
+  if (hit && Date.now() - hit.at < HISTORY_TTL_MS && hit.since <= since)
+    return hit.data.filter((d) => d.timestamp * 1000 >= since);
+  const data = await fetchLiquidationHistory(client, wallet, since);
+  historyCache.set(wallet, { at: Date.now(), since, data });
+  return data;
+}
+
+async function fetchLiquidationHistory(client: PhoenixClient, wallet: string, since: number): Promise<LiquidationRecord[]> {
   const out: LiquidationRecord[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < 10; page++) {

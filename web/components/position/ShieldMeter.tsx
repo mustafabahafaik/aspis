@@ -9,11 +9,17 @@ export function ShieldMeter({
   flowUsd,
   side,
   simulated,
+  lowerBound = false,
+  note = null,
 }: {
   shieldUsd: number | null;
   flowUsd: number;
   side: "long" | "short";
   simulated: boolean;
+  /** The visible book ends before the liquidation price: the shield is at least this much. */
+  lowerBound?: boolean;
+  /** e.g. "Visible book ends 2.0% away; liquidation is 47% away." */
+  note?: string | null;
 }) {
   const flow = side === "long" ? "selling" : "buying";
   if (shieldUsd == null || shieldUsd <= 0) {
@@ -29,7 +35,10 @@ export function ShieldMeter({
     <div>
       <div className="flex items-baseline justify-between text-[13px] text-muted">
         <span>Shield</span>
-        <span className="font-semibold tabular-nums text-petal">{usdCompact(shieldUsd)}</span>
+        <span className="font-semibold tabular-nums text-petal">
+          {lowerBound ? "≥ " : ""}
+          {usdCompact(shieldUsd)}
+        </span>
       </div>
       <div
         className="relative mt-1.5 h-3.5 overflow-hidden rounded-[3px] bg-filigree"
@@ -52,7 +61,7 @@ export function ShieldMeter({
         {flowUsd > 0 ? (
           <>
             Last 60 s: <span className="font-semibold tabular-nums">{usdCompact(flowUsd)}</span> of {flow}
-            {simulated && <span className="text-muted"> (simulated)</span>} — shield now ≈{" "}
+            {simulated && <span className="text-muted"> (simulated)</span>} — shield now {lowerBound ? "≥" : "≈"}{" "}
             <span className="font-semibold tabular-nums">
               {times! >= 100 ? Math.round(times!).toLocaleString("en-US") : times!.toFixed(times! >= 10 ? 0 : 1)}×
             </span>{" "}
@@ -62,6 +71,7 @@ export function ShieldMeter({
           <>Last 60 s: no {flow} against you.</>
         )}
       </p>
+      {note && <p className="mt-1 text-[13px] text-muted">{note}</p>}
     </div>
   );
 }

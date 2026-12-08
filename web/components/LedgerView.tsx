@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { HorizonOutcome, PublicLedger, PublicLedgerEvent, Rate } from "@/lib/ledger";
+import type { HorizonOutcome, PublicLedger, PublicLedgerEvent, Rate, StatusOutcome } from "@/lib/ledger";
 import { ExternalIcon } from "./icons";
 import { StatusShape, StatusTag, VERDICT } from "./Status";
 
@@ -281,7 +281,7 @@ function EventRow({ e }: { e: PublicLedgerEvent }) {
           {e.outcome.status && (
             <>
               <dt>Status</dt>
-              <dd className="text-petal">{e.outcome.status.evidence}</dd>
+              <dd className="text-petal">{statusText(e.outcome.status)}</dd>
             </>
           )}
           {e.outcome.status?.liquidation && (
@@ -410,6 +410,9 @@ function EventCard({ e }: { e: PublicLedgerEvent }) {
           </Chip>
         )}
       </div>
+      {e.outcome.status?.liqPrintedNearby && (
+        <p className="mt-2 text-[13px] text-muted">{nearbyText(e.outcome.status.liqPrintedNearby)}</p>
+      )}
 
       <details className="mt-2 text-[13px] text-muted">
         <summary className="flex min-h-11 cursor-pointer select-none items-center hover:text-petal">Raw numbers</summary>
@@ -423,7 +426,7 @@ function EventCard({ e }: { e: PublicLedgerEvent }) {
           {e.outcome.status && (
             <>
               <dt>Status</dt>
-              <dd className="text-petal">{e.outcome.status.evidence}</dd>
+              <dd className="text-petal">{statusText(e.outcome.status)}</dd>
             </>
           )}
           {e.outcome.status?.liquidation && (
@@ -476,12 +479,26 @@ function HorizonChip({ label, h }: { label: string; h: HorizonOutcome | null }) 
   );
 }
 
+/** "Closed. A liquidation printed on this market at …, but Phoenix doesn't list it for this wallet." */
+const nearbyText = (n: NonNullable<StatusOutcome["liqPrintedNearby"]>) =>
+  `Closed. A liquidation printed on this market at ${timeLabel(n.at)}, but Phoenix doesn't list it for this wallet.`;
+
+const statusText = (s: StatusOutcome) => (s.liqPrintedNearby ? nearbyText(s.liqPrintedNearby) : s.evidence);
+
 function StatusChip({ e }: { e: PublicLedgerEvent }) {
   const s = e.outcome.status;
   if (!s) return <Chip tone="pending">Outcome: pending</Chip>;
+  // only confirmed liquidations (Phoenix's liquidation history, or a fill naming the trader) reach here
   if (s.status === "liquidated")
     return <Chip tone="bad">{s.liquidation?.positionClosed === false ? "Partly liquidated" : "Liquidated"}</Chip>;
-  if (s.status === "closed") return <Chip tone="plain">Closed</Chip>;
+  if (s.status === "closed")
+    return s.liqPrintedNearby ? (
+      <span title={nearbyText(s.liqPrintedNearby)}>
+        <Chip tone="plain">Closed · liq. nearby</Chip>
+      </span>
+    ) : (
+      <Chip tone="plain">Closed</Chip>
+    );
   if (s.status === "open") return <Chip tone="plain">Still open</Chip>;
   return <Chip tone="pending">Open/closed unknown</Chip>;
 }
